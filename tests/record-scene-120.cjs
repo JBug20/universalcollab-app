@@ -103,6 +103,8 @@ function fakeOBS({ kinds = ['source_record_filter'], kindList = true } = {}) {
   assert.equal(recording({ recordAudio: 3 }).audio, 3);
   assert.equal(recording({ recordAudio: 0 }).audio, 0);
   assert.equal(recording({ recordAudio: 9 }).audio, 1, 'out of range');
+  assert.equal(recording({ recordAudio: -1 }).audio, -1, 'all tracks, separate');
+  assert.equal(recording({ recordAudio: -2 }).audio, 1, 'out of range');
   assert.equal(recording({ recordAudio: '2' }).audio, 1, 'not a number');
 
   // Recording scene only: the filter is made on the scene, records into OBS's recordings folder; OBS's own
@@ -220,6 +222,12 @@ function fakeOBS({ kinds = ['source_record_filter'], kindList = true } = {}) {
     await c.handle('record-stop', { recordScene: 'Recording', recordWhat: 'scene' });
     await c.handle('record-start', { recordScene: 'Recording', recordWhat: 'scene', recordAudio: 0 });
     assert.equal(o.filters.get('Recording').filterSettings.different_audio, false);
+    // All six tracks, each kept separate in the file (Source Record's "All"), started from UniversalCollab.
+    await c.handle('record-stop', { recordScene: 'Recording', recordWhat: 'scene' });
+    await c.handle('record-start', { recordScene: 'Recording', recordWhat: 'scene', recordAudio: -1 });
+    assert.equal(o.filters.get('Recording').filterSettings.different_audio, true);
+    assert.equal(o.filters.get('Recording').filterSettings.audio_track, -1);
+    assert.equal(o.filters.get('Recording').filterSettings.record_mode, 1);
   }
 
   // Readiness and the settings info.

@@ -1035,13 +1035,15 @@
           '"' +
           (what === 'both' ? ' and what is on stream, as two files,' : ' on its own,') +
           ' in the recordings folder, ' +
-          (recScene.audio === 0
-            ? "with only the sound of the sources inside that scene (not OBS's Desktop Audio or Mic/Aux from Settings → Audio)."
-            : recScene.audio === 1
-              ? 'with the same sound as the stream (OBS audio Track 1).'
-              : 'with OBS audio Track ' +
-                recScene.audio +
-                ' (in OBS: Edit → Advanced Audio Properties chooses which sources are on each track).') +
+          (recScene.audio === -1
+            ? 'with all six OBS audio tracks, each kept separate in the file for editing (in OBS: Edit → Advanced Audio Properties chooses which sources are on each track; use MKV or MP4).'
+            : recScene.audio === 0
+              ? "with only the sound of the sources inside that scene (not OBS's Desktop Audio or Mic/Aux from Settings → Audio)."
+              : recScene.audio === 1
+                ? 'with the same sound as the stream (OBS audio Track 1).'
+                : 'with OBS audio Track ' +
+                  recScene.audio +
+                  ' (in OBS: Edit → Advanced Audio Properties chooses which sources are on each track).') +
           ' The stream keeps sending the scene that is live.';
     }
     info.textContent = text;

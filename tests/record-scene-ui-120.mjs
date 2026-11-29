@@ -45,6 +45,11 @@ try {
   await page.waitForFunction(() =>
     /only the sound of the sources inside/.test(obsRecordSceneInfo.textContent)
   );
+  // All tracks, kept separate for editing.
+  await page.locator('#obsRecordAudio').selectOption('-1');
+  await page.waitForFunction(() =>
+    /all six OBS audio tracks, each kept separate in the file/.test(obsRecordSceneInfo.textContent)
+  );
   await page.locator('#obsRecordAudio').selectOption('2');
   await page.waitForFunction(() => /OBS audio Track 2/.test(obsRecordSceneInfo.textContent));
 

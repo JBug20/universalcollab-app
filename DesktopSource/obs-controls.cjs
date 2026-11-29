@@ -80,7 +80,9 @@ function recording(i) {
   const scene = typeof i?.recordScene === 'string' && i.recordScene.length <= 512 ? i.recordScene : '';
   const what = scene && RECORD_WHAT.includes(i?.recordWhat) ? i.recordWhat : 'program';
   const audio =
-    Number.isInteger(i?.recordAudio) && i.recordAudio >= 0 && i.recordAudio <= 6 ? i.recordAudio : 1;
+    // 1–6: that OBS audio track; 0: only the scene's own sources; -1: all six tracks, each kept separate in the file
+    // (Source Record's "All"), for editing.
+    Number.isInteger(i?.recordAudio) && i.recordAudio >= -1 && i.recordAudio <= 6 ? i.recordAudio : 1;
   return { scene: what === 'program' ? '' : scene, program: what !== 'scene', audio };
 }
 class OBSControls {

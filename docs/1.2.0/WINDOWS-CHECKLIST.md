@@ -77,6 +77,7 @@ You need:
 ## 4. Recording, clips and storage
 
 - [ ] Start Recording, then stop: the file is in OBS's recordings folder.
+- [ ] **Recording scene, all tracks:** Settings → OBS → Recording scene → Recording sound → "All OBS audio tracks, kept separate". With sources on different tracks (OBS: Edit → Advanced Audio Properties), Record in UniversalCollab makes an MKV/MP4 whose tracks open separately in an editor (e.g. DaVinci Resolve).
 - [ ] **Recordings drive not answering:** with the recordings folder on a USB drive, unplug it (or let it sleep) and press Record, open Settings → OBS and Check stream readiness: UniversalCollab stays responsive, says the drive is not answering within a few seconds, and closes normally.
 - [ ] **Clip** saves the last 60 seconds; Show file opens it.
 - [ ] **Recordings folder** (Tools → Recordings folder, or Settings → OBS):
