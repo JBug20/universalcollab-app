@@ -78,26 +78,29 @@ function fakeOBS({ kinds = ['source_record_filter'], kindList = true } = {}) {
 
 (async () => {
   // What Record records.
-  assert.deepEqual(recording({}), { scene: '', program: true, audio: 1 });
+  assert.deepEqual(recording({}), { scene: '', program: true, audio: 1, vertical: false });
   assert.deepEqual(recording({ recordScene: 'Recording', recordWhat: 'scene' }), {
     scene: 'Recording',
     program: false,
-    audio: 1
+    audio: 1,
+    vertical: false
   });
   assert.deepEqual(recording({ recordScene: 'Recording', recordWhat: 'both' }), {
     scene: 'Recording',
     program: true,
-    audio: 1
+    audio: 1,
+    vertical: false
   });
   assert.deepEqual(
     recording({ recordScene: '', recordWhat: 'scene' }),
-    { scene: '', program: true, audio: 1 },
+    { scene: '', program: true, audio: 1, vertical: false },
     'no scene'
   );
   assert.deepEqual(recording({ recordScene: 'Recording', recordWhat: 'program' }), {
     scene: '',
     program: true,
-    audio: 1
+    audio: 1,
+    vertical: false
   });
   // The recording scene's sound: OBS audio Track 1 (what is streamed) unless chosen otherwise.
   assert.equal(recording({ recordAudio: 3 }).audio, 3);

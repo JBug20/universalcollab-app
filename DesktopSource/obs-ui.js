@@ -60,7 +60,7 @@
   // Recording scene (Settings → OBS): what Start Recording records, sent with the calls that read or change the
   // recording, so OBS's recording state includes the recording scene (obs-controls.cjs, Source Record plugin).
   const REC_KEY = 'uc-record-scene';
-  let recScene = { scene: '', what: 'program', audio: 1 };
+  let recScene = { scene: '', what: 'program', audio: 1, vertical: false };
   try {
     recScene = { ...recScene, ...JSON.parse(localStorage.getItem(REC_KEY) || '{}') };
   } catch {}
@@ -70,11 +70,12 @@
   let splitMinutes = Number(localStorage.getItem(SPLIT_KEY)) || 0,
     splitAt = 0,
     splitting = false;
-  const REC_OPS = ['snapshot', 'record-start', 'record-stop', 'scene-record-info'];
+  const REC_OPS = ['snapshot', 'record-start', 'record-stop', 'record-pause', 'scene-record-info'];
   const recInput = () => ({
     recordScene: recScene.scene,
     recordWhat: recScene.what,
-    recordAudio: recScene.audio
+    recordAudio: recScene.audio,
+    recordVertical: recScene.vertical === true
   });
   const call = (op, input = {}) => {
     if (!bridge?.obs) throw Error('OBS controls require the desktop app.');
@@ -187,14 +188,20 @@
       await poll();
       return 'Recording stopped.';
     }
-    await call('record-start');
+    const started = await call('record-start');
     await poll();
     const scene = state?.record?.scene;
+    // Vertical (9:16): said alongside, and a problem with it never stops the normal recording.
+    const v = started?.vertical;
+    const vText = v ? (v.active ? ' Vertical (9:16) recording too.' : ' ' + v.error) : '';
+    if (v && !v.active) note(v.error);
     if (scene?.active)
-      return state.record.programActive
-        ? 'Recording started (also recording "' + scene.scene + '").'
-        : 'Recording "' + scene.scene + '" started.';
-    return 'Recording started.';
+      return (
+        (state.record.programActive
+          ? 'Recording started (also recording "' + scene.scene + '").'
+          : 'Recording "' + scene.scene + '" started.') + vText
+      );
+    return 'Recording started.' + vText;
   }
   // Pause / resume (button, shortcut, Stream Deck): OBS's recording and the recording scene together.
   async function togglePause() {
@@ -1066,6 +1073,50 @@
   };
   $('obsRecordSceneCheck').onclick = () => run(recordSceneInfo);
   $('obsSourceRecordGet').onclick = () => run(async () => void (await call('source-record-page')));
+  // Vertical recording (Aitum Vertical): the setting, and whether OBS has the plugin and a vertical canvas.
+  async function paintVertical() {
+    const info = $('obsRecordVerticalInfo');
+    $('obsRecordVertical').checked = recScene.vertical === true;
+    if (!online) {
+      info.textContent = 'Connect OBS to check for Aitum Vertical.';
+      return;
+    }
+    const v = await call('vertical-info').catch(() => null);
+    let text,
+      bad = false;
+    if (!v) text = 'Could not ask OBS about Aitum Vertical.';
+    else if (!v.installed) {
+      text = 'Aitum Vertical is not installed in OBS. Get it, restart OBS, then set up its Vertical dock.';
+      bad = recScene.vertical;
+    } else if (!v.canvas) {
+      text =
+        'Aitum Vertical ' +
+        v.version +
+        ' is installed. In OBS, open its Vertical dock once to set up the vertical canvas.';
+      bad = recScene.vertical;
+    } else
+      text =
+        'Aitum Vertical ' +
+        v.version +
+        ' is ready.' +
+        (recScene.vertical
+          ? ' Start Recording also records the vertical canvas; Pause and Mark include it. Its folder, format and encoder are set in OBS: Vertical dock → gear → Recording.'
+          : '') +
+        (v.recording ? ' Recording vertical now.' : '');
+    info.textContent = text;
+    info.classList.toggle('bad', !!bad);
+  }
+  $('obsRecordVertical').onchange = () => {
+    recScene.vertical = $('obsRecordVertical').checked;
+    try {
+      localStorage.setItem(REC_KEY, JSON.stringify(recScene));
+    } catch {}
+    void paintVertical();
+  };
+  $('obsVerticalGet').onclick = () => run(async () => void (await call('vertical-page')));
+  $('obsVerticalCheck').onclick = () => void paintVertical();
+  window.addEventListener('obs-connection', () => void paintVertical());
+  void paintVertical();
   $('obsPreviewEnabled').checked = pref.enabled;
   $('obsPreviewRate').value = String(pref.rate);
   $('obsPreviewWidth').value = String(pref.width);

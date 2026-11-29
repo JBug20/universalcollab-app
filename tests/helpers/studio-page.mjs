@@ -272,8 +272,24 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
         if (op === 'record-start') {
           window.obsRecording = true;
           window.obsRecordingWhat = input.recordScene ? input.recordWhat || 'program' : 'program';
+          // Vertical recording (Aitum Vertical): tests set window.fakeVertical ({ installed, canvas, error }).
+          if (input.recordVertical) {
+            const v = window.fakeVertical || { installed: true, canvas: true };
+            return {
+              vertical: v.error ? { active: false, error: v.error } : { active: true }
+            };
+          }
           return {};
         }
+        if (op === 'vertical-info')
+          return {
+            installed: true,
+            canvas: true,
+            version: '1.6.2',
+            recording: false,
+            page: 'https://obsproject.com/forum/resources/aitum-vertical.1715/',
+            ...(window.fakeVertical || {})
+          };
         // Recording scene (Source Record): tests set window.fakeSourceRecord.
         if (op === 'scene-record-info')
           return {

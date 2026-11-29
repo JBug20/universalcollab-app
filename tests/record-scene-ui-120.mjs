@@ -36,7 +36,8 @@ try {
   assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('uc-record-scene'))), {
     scene: 'Recording',
     what: 'scene',
-    audio: 1
+    audio: 1,
+    vertical: false
   });
   // Sound: the same as the stream (OBS audio Track 1) unless chosen otherwise.
   assert.equal(await page.locator('#obsRecordAudio').inputValue(), '1');

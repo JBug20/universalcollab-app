@@ -1,6 +1,6 @@
 // Builds the "UniversalCollab Private Preview (with OBS Studio)" Windows installer from this repo's app code.
 //   node build/build-with-obs.mjs --base <folder> --out <folder outside this repo> [--public-key <base64>]
-//     [--source-record <zip or folder>]
+//     [--source-record <zip or folder>] [--aitum-vertical <zip or folder>]
 // --base is the Windows app from an earlier "with OBS" release, provided privately (StreamRelay.exe and the
 // Electron runtime, obs-studio, and resources/app). Never download a different Electron or OBS instead.
 // The new installer gets: the base's runtime and OBS, this repo's DesktopSource as resources/app, and the base's
@@ -8,7 +8,8 @@
 // --public-key is the app update key from build/update-keys.mjs; without it the build reuses the base's key, and
 // with neither the app can only say that updates exist. --source-record adds the Source Record OBS plugin (exeldro,
 // GPL-2.0) to the included OBS, for Settings → OBS → Recording scene: give it the official Windows x64 download
-// (zip, or that zip unpacked), never a self-built copy. Needs NSIS (makensis). The installer is handed over as a
+// (zip, or that zip unpacked), never a self-built copy. --aitum-vertical adds Aitum Vertical (Aitum, GPL-2.0) the same
+// way, for Settings → OBS → Vertical recording. Needs NSIS (makensis). The installer is handed over as a
 // file: never commit or upload it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,7 +28,7 @@ const fail = text => {
 };
 if (!base || !out || out === repo || out.startsWith(repo + path.sep))
   fail(
-    'Usage: node build/build-with-obs.mjs --base <earlier with-OBS app folder> --out <folder outside this repo> [--public-key <base64>] [--source-record <zip or folder>]'
+    'Usage: node build/build-with-obs.mjs --base <earlier with-OBS app folder> --out <folder outside this repo> [--public-key <base64>] [--source-record <zip or folder>] [--aitum-vertical <zip or folder>]'
   );
 for (const f of ['StreamRelay.exe', 'obs-studio/bin/64bit/obs64.exe', 'resources/app/package.json'])
   if (!fs.existsSync(path.join(base, f))) fail('The base folder is missing ' + f + '.');
@@ -68,59 +69,83 @@ const runtime = walk(base).filter(
     !['Uninstall.exe', 'installed-files.txt'].includes(f)
 );
 for (const f of runtime) link(path.join(base, f), path.join(stage, f));
-// Source Record plugin for the included OBS (optional).
-const sourceRecord = arg('source-record') && path.resolve(arg('source-record'));
-let sourceRecordFiles = 0;
-if (sourceRecord) {
-  let dir = sourceRecord;
-  if (fs.statSync(sourceRecord).isFile()) {
-    dir = path.join(out, 'source-record-unpacked');
+// OBS plugins for the included OBS (optional): an unmodified copy of each plugin's official Windows x64 release zip
+// (or its unpacked folder), with a licence note added to OBS-STUDIO-NOTICE.txt.
+function addPlugin({ from, id, title, use, licence, sourceUrl, page }) {
+  let dir = from;
+  if (fs.statSync(from).isFile()) {
+    dir = path.join(out, id + '-unpacked');
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
     // unzip on Linux; Windows 10 and newer have tar, which also reads zip files.
-    let r = spawnSync('unzip', ['-q', '-o', sourceRecord, '-d', dir], { stdio: 'inherit' });
-    if (r.error || r.status !== 0) r = spawnSync('tar', ['-xf', sourceRecord, '-C', dir], { stdio: 'inherit' });
-    if (r.error || r.status !== 0) fail('Could not unpack ' + sourceRecord + '.');
+    let r = spawnSync('unzip', ['-q', '-o', from, '-d', dir], { stdio: 'inherit' });
+    if (r.error || r.status !== 0) r = spawnSync('tar', ['-xf', from, '-C', dir], { stdio: 'inherit' });
+    if (r.error || r.status !== 0) fail('Could not unpack ' + from + '.');
   }
-  // The download has obs-plugins/64bit/source-record.dll and data/obs-plugins/source-record, sometimes inside a
-  // top folder.
-  const dll = walk(dir).find(f => /(^|\/)obs-plugins\/64bit\/source-record\.dll$/i.test(f));
-  if (!dll)
-    fail('No obs-plugins/64bit/source-record.dll in ' + sourceRecord + '. Use the Windows x64 zip of Source Record.');
-  const root = path.join(dir, dll.slice(0, -'obs-plugins/64bit/source-record.dll'.length));
+  // The download has obs-plugins/64bit/<id>.dll and data/obs-plugins/<id>, sometimes inside a top folder.
+  const rel = 'obs-plugins/64bit/' + id + '.dll';
+  const dll = walk(dir).find(f => f.toLowerCase().endsWith(rel) && (f.length === rel.length || f[f.length - rel.length - 1] === '/'));
+  if (!dll) fail('No ' + rel + ' in ' + from + '. Use the Windows x64 zip of ' + title + ' (' + page + ').');
+  const root = path.join(dir, dll.slice(0, -rel.length));
   // A 64-bit Windows DLL (PE, machine x64).
-  const pe = fs.readFileSync(path.join(root, 'obs-plugins/64bit/source-record.dll'));
+  const pe = fs.readFileSync(path.join(root, rel));
   const at = pe.readUInt32LE(0x3c);
   if (pe.toString('latin1', 0, 2) !== 'MZ' || pe.toString('latin1', at, at + 4) !== 'PE\0\0' || pe.readUInt16LE(at + 4) !== 0x8664)
-    fail('source-record.dll is not a 64-bit Windows plugin.');
-  const plugin = [
+    fail(id + '.dll is not a 64-bit Windows plugin.');
+  const name = new RegExp('^' + id.replace(/[-.]/g, '\\$&') + '\\.(dll|pdb)$', 'i');
+  const files = [
     ...walk(path.join(root, 'obs-plugins/64bit'))
-      .filter(f => /^source-record\.(dll|pdb)$/i.test(f))
+      .filter(f => name.test(f))
       .map(f => 'obs-plugins/64bit/' + f),
-    ...(fs.existsSync(path.join(root, 'data/obs-plugins/source-record'))
-      ? walk(path.join(root, 'data/obs-plugins/source-record')).map(f => 'data/obs-plugins/source-record/' + f)
+    ...(fs.existsSync(path.join(root, 'data/obs-plugins', id))
+      ? walk(path.join(root, 'data/obs-plugins', id)).map(f => 'data/obs-plugins/' + id + '/' + f)
       : [])
   ];
-  for (const f of plugin) {
+  for (const f of files) {
     fs.rmSync(path.join(stage, 'obs-studio', f), { force: true });
     fs.mkdirSync(path.dirname(path.join(stage, 'obs-studio', f)), { recursive: true });
     fs.copyFileSync(path.join(root, f), path.join(stage, 'obs-studio', f));
   }
-  sourceRecordFiles = plugin.length;
-  // Its licence notice (the staged notice is a hard link to the base's, so it is replaced, not edited).
+  // Its licence notice (the staged notice may be a hard link to the base's, so it is replaced, not edited).
   const notice = path.join(stage, 'OBS-STUDIO-NOTICE.txt');
   const text = fs.existsSync(notice) ? fs.readFileSync(notice, 'utf8') : '';
   fs.rmSync(notice, { force: true });
   fs.writeFileSync(
     notice,
     text.trimEnd() +
-      '\r\n\r\nThe included OBS also has the Source Record plugin by Exeldro (obs-studio\\obs-plugins\\64bit\\source-record.dll),\r\n' +
-      'an unmodified copy of its official Windows release, used for Settings > OBS > Recording scene.\r\n' +
-      'Source Record is free software licensed under the GNU General Public License, version 2.\r\n' +
+      `\r\n\r\nThe included OBS also has the ${title} plugin (obs-studio\\obs-plugins\\64bit\\${id}.dll),\r\n` +
+      `an unmodified copy of its official Windows release, used for ${use}.\r\n` +
+      `${title} is free software licensed under ${licence}.\r\n` +
       'Licence text: obs-studio/data/obs-studio/license/gplv2.txt\r\n' +
-      'Source code: https://github.com/exeldro/obs-source-record\r\n'
+      `Source code: ${sourceUrl}\r\n`
   );
+  return files.length;
 }
+const sourceRecord = arg('source-record') && path.resolve(arg('source-record'));
+const sourceRecordFiles = sourceRecord
+  ? addPlugin({
+      from: sourceRecord,
+      id: 'source-record',
+      title: 'Source Record (by Exeldro)',
+      use: 'Settings > OBS > Recording scene',
+      licence: 'the GNU General Public License, version 2',
+      sourceUrl: 'https://github.com/exeldro/obs-source-record',
+      page: 'https://obsproject.com/forum/resources/source-record.1285/'
+    })
+  : 0;
+// Aitum Vertical (obs-vertical-canvas): the 9:16 canvas for Settings > OBS > Vertical recording.
+const aitumVertical = arg('aitum-vertical') && path.resolve(arg('aitum-vertical'));
+const aitumVerticalFiles = aitumVertical
+  ? addPlugin({
+      from: aitumVertical,
+      id: 'vertical-canvas',
+      title: 'Aitum Vertical (by Aitum)',
+      use: 'Settings > OBS > Vertical recording',
+      licence: 'the GNU General Public License, version 2',
+      sourceUrl: 'https://github.com/Aitum/obs-vertical-canvas',
+      page: 'https://obsproject.com/forum/resources/aitum-vertical.1715/'
+    })
+  : 0;
 const app = path.join(stage, 'resources/app'),
   source = path.join(repo, 'DesktopSource');
 for (const f of appFiles(source)) link(path.join(source, f), path.join(app, f));
@@ -177,3 +202,4 @@ if (r.status !== 0) fail('makensis failed.');
 console.log(`Built ${outFile}`);
 console.log(`App ${version}, ${files.length} files, update key ${update.publicKey ? 'set' : 'NOT set (updates are notify-only)'}.`);
 console.log(sourceRecord ? `Source Record added to the included OBS (${sourceRecordFiles} files).` : 'Source Record not included (no --source-record).');
+console.log(aitumVertical ? `Aitum Vertical added to the included OBS (${aitumVerticalFiles} files).` : 'Aitum Vertical not included (no --aitum-vertical).');

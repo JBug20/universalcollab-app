@@ -78,6 +78,7 @@ You need:
 
 - [ ] Start Recording, then stop: the file is in OBS's recordings folder.
 - [ ] **Recording scene, all tracks:** Settings → OBS → Recording scene → Recording sound → "All OBS audio tracks, kept separate". With sources on different tracks (OBS: Edit → Advanced Audio Properties), Record in UniversalCollab makes an MKV/MP4 whose tracks open separately in an editor (e.g. DaVinci Resolve).
+- [ ] **Vertical recording (Aitum Vertical):** with Aitum Vertical installed and its Vertical dock set up, Settings → OBS → Vertical recording says it is ready; tick "Also record vertical (9:16) when I record". Start Recording (button, Stream Deck, Ctrl+Alt shortcut) also records the vertical canvas into the folder set in the Vertical dock → gear → Recording; Pause, Mark and Stop include it. Without the plugin, Record still records normally and says no vertical recording was made. Check stream readiness lists it.
 - [ ] **Recordings drive not answering:** with the recordings folder on a USB drive, unplug it (or let it sleep) and press Record, open Settings → OBS and Check stream readiness: UniversalCollab stays responsive, says the drive is not answering within a few seconds, and closes normally.
 - [ ] **Clip** saves the last 60 seconds; Show file opens it.
 - [ ] **Recordings folder** (Tools → Recordings folder, or Settings → OBS):

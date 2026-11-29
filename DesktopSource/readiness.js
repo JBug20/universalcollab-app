@@ -94,6 +94,22 @@
           );
       }
     }
+    // Vertical recording (Settings → OBS): Aitum Vertical must be in OBS with a vertical canvas.
+    const vr = f.obs?.readiness?.verticalRecord;
+    if (vr) {
+      const level = f.autoRecord ? 'block' : 'warn';
+      if (!vr.installed)
+        add(
+          level,
+          'No vertical recording will be made: install Aitum Vertical in OBS (Settings → OBS → Vertical recording → Get Aitum Vertical).'
+        );
+      else if (!vr.canvas)
+        add(
+          level,
+          'No vertical recording will be made: in OBS, open the Vertical dock once to set up the vertical canvas.'
+        );
+      else add('ok', 'Start Recording also records vertical (9:16) with Aitum Vertical ' + vr.version + '.');
+    }
     if (f.pc) {
       const p = f.pc;
       if (p.freeBytes < 2e9)
@@ -167,7 +183,11 @@
           try {
             rec = JSON.parse(localStorage.getItem('uc-record-scene') || '{}');
           } catch {}
-          obs.readiness = await bridge.obs('readiness', { recordScene: rec.scene, recordWhat: rec.what });
+          obs.readiness = await bridge.obs('readiness', {
+            recordScene: rec.scene,
+            recordWhat: rec.what,
+            recordVertical: rec.vertical === true
+          });
         } catch (e) {
           obs.error = e?.message || 'no answer';
         }

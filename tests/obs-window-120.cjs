@@ -93,7 +93,11 @@ const show = windowScript(4321, 'show'),
 for (const s of [show, hide]) {
   assert.match(s, /\$script:pids \+= 4321/, 'only this OBS');
   // Qt puts its version in front of the class name (Qt683QTrayIconMessageWindowClass).
-  assert.match(s, /-like '\*TrayIconMessageWindowClass\*' -or \$t\.ToString\(\) -eq 'QTrayIconMessageWindow'/, "OBS's tray window, with Qt's prefix");
+  assert.match(
+    s,
+    /-like '\*TrayIconMessageWindowClass\*' -or \$t\.ToString\(\) -eq 'QTrayIconMessageWindow'/,
+    "OBS's tray window, with Qt's prefix"
+  );
   assert.match(
     s,
     /PostMessage\(\$script:tray, 0x8065, \[IntPtr\]::Zero, \[IntPtr\]0x400\)/,
