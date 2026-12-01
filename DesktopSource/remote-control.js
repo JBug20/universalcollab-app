@@ -38,6 +38,9 @@
       case 'marker':
         if (!window.streamMarkers) throw Error('Markers are unavailable.');
         return window.streamMarkers.add();
+      case 'captions':
+        if (!window.liveCaptions) throw Error('Live captions are unavailable.');
+        return window.liveCaptions.toggle();
       case 'obs-scene':
         return sc.scene(args.name);
       case 'mute':

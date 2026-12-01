@@ -2271,3 +2271,16 @@ dialog.stream-report {
     grid-template-columns: 1fr 1fr;
   }
 }
+/* Live captions (captions.js). */
+#liveCaptionsWindow {
+  width: min(640px, calc(100vw - 32px));
+  max-width: none;
+}
+#liveCaptionsWindow select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+#captionsState.bad {
+  color: #ffb4a8;
+}

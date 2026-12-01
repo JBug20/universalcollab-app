@@ -1,0 +1,71 @@
+// Live captions (1.2.0), window side: Tools → Live captions says whether LocalVocal is installed, sets captions up with
+// the chosen microphone, language, speed and transcript (remembered), turns them on and off, and the shortcut /
+// remote action (window.liveCaptions.toggle) does the same.
+import assert from 'node:assert/strict';
+import { openStudio } from './helpers/studio-page.mjs';
+
+const { browser, page, errors } = await openStudio();
+try {
+  await page.evaluate(() => document.getElementById('serverConnect').click());
+  await page.waitForFunction(() => connected && window.obsConnected && window.openLiveCaptions);
+  // Tools → Live captions.
+  await page.evaluate(() => {
+    const menu = [...document.querySelectorAll('.app-menu')].find(
+      d => d.querySelector('summary').textContent === 'Tools'
+    );
+    menu.open = true;
+  });
+  await page.locator('.app-menu[open] .menu-popup').getByText('Live captions').click();
+  const win = page.locator('#liveCaptionsWindow');
+  await win.waitFor({ state: 'visible' });
+  await page.waitForFunction(() =>
+    /LocalVocal is installed\. Choose your microphone/.test(captionsState.textContent)
+  );
+  assert.equal(await page.locator('#captionsMic').inputValue(), 'Mic/Aux', 'the mic is suggested');
+  assert.equal(await page.locator('#captionsOnOff').isDisabled(), true, 'nothing to switch on yet');
+  assert.equal(await page.locator('#captionsGet').isHidden(), true);
+  // Set up with choices.
+  await page.locator('#captionsLanguage').selectOption('es');
+  await page.locator('#captionsQuality').selectOption('balanced');
+  await page.locator('#captionsTranscript').check();
+  await page.locator('#captionsSetup').click();
+  await page.waitForFunction(() => /Captions are set up on "Mic\/Aux"/.test(captionsStatus.textContent));
+  assert.match(
+    await page.locator('#captionsStatus').textContent(),
+    /OBS downloads the speech model the first time/
+  );
+  const setup = await page.evaluate(() => window.fakeCaptions.setupInput);
+  assert.deepEqual(
+    [setup.mic, setup.language, setup.quality, setup.transcript],
+    ['Mic/Aux', 'es', 'balanced', true]
+  );
+  await page.waitForFunction(() => /Captions are off, from "Mic\/Aux"/.test(captionsState.textContent));
+  // On and off.
+  await page.locator('#captionsOnOff').click();
+  await page.waitForFunction(() => /Captions are on/.test(captionsState.textContent));
+  assert.equal(await page.locator('#captionsOnOff').textContent(), 'Captions off');
+  await page.locator('#captionsOnOff').click();
+  await page.waitForFunction(() => /Captions are off/.test(captionsState.textContent));
+  // Add to this scene.
+  await page.locator('#captionsAddScene').click();
+  await page.waitForFunction(() => /Captions added to the scene "Main"/.test(captionsStatus.textContent));
+  // The shortcut / remote action.
+  assert.equal(await page.evaluate(() => window.liveCaptions.toggle()), 'Live captions on.');
+  await page.waitForFunction(() => /Captions are on/.test(captionsState.textContent));
+  assert.equal(await page.evaluate(() => window.runControlAction('captions')), 'Live captions off.');
+  // Remembered.
+  const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('uc-live-captions')));
+  assert.deepEqual([saved.language, saved.quality, saved.transcript], ['es', 'balanced', true]);
+  // LocalVocal missing: says what to do, offers Get LocalVocal, no Set up.
+  await page.evaluate(() => (window.fakeCaptions = { installed: false, mic: '', on: false }));
+  await page.locator('#captionsCheck').click();
+  await page.waitForFunction(() => /LocalVocal is not installed in OBS/.test(captionsState.textContent));
+  assert.equal(await page.locator('#captionsGet').isHidden(), false);
+  assert.equal(await page.locator('#captionsSetup').isDisabled(), true);
+  assert.deepEqual(errors, []);
+  console.log(
+    'PASS live captions window: status, set up with choices, on/off, add to scene, shortcut, missing plugin.'
+  );
+} finally {
+  await browser.close();
+}

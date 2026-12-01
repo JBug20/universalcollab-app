@@ -281,6 +281,32 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
           }
           return {};
         }
+        // Live captions (LocalVocal): window.fakeCaptions holds the state; tests set installed: false to remove it.
+        if (op.startsWith('captions-')) {
+          const c = (window.fakeCaptions ||= { installed: true, mic: '', on: false, model: '' });
+          if (op === 'captions-setup') {
+            c.mic = input.mic;
+            c.model = 'Whisper Tiny English (74Mb)';
+            c.setupInput = input;
+          }
+          if (op === 'captions-on' || op === 'captions-off' || op === 'captions-toggle') {
+            if (!c.mic) throw Error('Set up live captions first (Tools → Live captions).');
+            c.on = op === 'captions-toggle' ? !c.on : op === 'captions-on';
+            return { on: c.on, mic: c.mic };
+          }
+          if (op === 'captions-add-scene') return { scene: 'Main', added: true };
+          if (op === 'captions-page') return {};
+          return {
+            installed: c.installed,
+            inputs: ['Mic/Aux', 'Desktop Audio'],
+            suggested: 'Mic/Aux',
+            setUp: !!c.mic,
+            on: c.on,
+            mic: c.mic,
+            model: c.model,
+            textSource: !!c.mic
+          };
+        }
         if (op === 'vertical-info')
           return {
             installed: true,

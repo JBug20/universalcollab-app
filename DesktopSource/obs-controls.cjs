@@ -696,6 +696,21 @@ class OBSControls {
     if (op === 'readiness') return this.readiness(i);
     if (op === 'scene-record-info') return this.sceneRecordInfo(i);
     if (op === 'vertical-info') return { ...(await this.verticalStatus()), page: VERTICAL_PAGE };
+    // Live captions (captions.cjs, LocalVocal plugin).
+    if (op.startsWith('captions-')) {
+      this.captions ||= new (require('./captions.cjs').Captions)((t, d) => this.call(t, d));
+      if (op === 'captions-info') return this.captions.info(i);
+      if (op === 'captions-setup') {
+        const dir = this.available.has('GetRecordDirectory')
+          ? (await this.call('GetRecordDirectory').catch(() => ({}))).recordDirectory || ''
+          : '';
+        return this.captions.setup(i, dir);
+      }
+      if (op === 'captions-on') return this.captions.set(true);
+      if (op === 'captions-off') return this.captions.set(false);
+      if (op === 'captions-toggle') return this.captions.toggle();
+      if (op === 'captions-add-scene') return this.captions.addToScene();
+    }
     if (op === 'replay-status') return this.replayStatus();
     if (op === 'replay-start') return this.replayStart();
     if (op === 'clip') return this.clip();

@@ -162,6 +162,16 @@ You need:
 - [ ] A new relay broadcast puts the "this stream" counts back to 0; the latest follower etc. stay, also after restarting the app.
 - [ ] Choose folder… moves the files; Add to OBS then uses the new folder.
 
+## 6b3. Live captions (Tools → Live captions, LocalVocal plugin)
+
+- [ ] Without LocalVocal: the window says it is not installed and offers Get LocalVocal.
+- [ ] With LocalVocal installed (restart OBS after installing): choose the mic, English, Fast; Set up captions in OBS adds "UniversalCollab captions" at the bottom of the current scene (large white text, black outline) and the filter on the mic (OBS → mic → Filters).
+- [ ] Captions on: speech appears as text within a second or two; viewers see it on Twitch / YouTube / Kick; it is in recordings and clips. Captions off clears the text.
+- [ ] Ctrl+Alt+L (Tools → Keyboard shortcuts on) and the phone remote's Captions action switch captions on and off.
+- [ ] Balanced / Accurate: OBS downloads the model the first time (OBS shows the download), then captions work.
+- [ ] Save a transcript: after a recording, an .srt named like the recording is in the recordings folder.
+- [ ] OBS → Stats with captions on (Fast): no "Encoding overloaded" and no rising missed/skipped frames.
+
 ## 6c. Go-live announcements (Tools → Go-live announcements)
 
 - [ ] In Discord: Server Settings → Integrations → Webhooks → New Webhook → pick a channel → Copy Webhook URL. Paste it and Save webhook: it says "connected", and the link is not shown again.

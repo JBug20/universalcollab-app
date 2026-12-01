@@ -56,6 +56,7 @@ try {
     'Ctrl+Alt+A',
     'Ctrl+Alt+C',
     'Ctrl+Alt+K',
+    'Ctrl+Alt+L',
     'Ctrl+Alt+M',
     'Ctrl+Alt+P',
     'Ctrl+Alt+R'
@@ -74,7 +75,7 @@ try {
   call({ op: 'pause' });
   assert.equal(registered.size, 0);
   call({ op: 'resume' });
-  assert.equal(registered.size, 7);
+  assert.equal(registered.size, 8);
   // Remembered after a restart.
   globalShortcut.unregisterAll();
   start();
@@ -82,7 +83,7 @@ try {
   assert.equal(r.data.enabled, true);
   assert.equal(r.data.keys.transition, 'Ctrl+Shift+F10');
   assert.equal(r.data.muteSource, 'Mic/Aux');
-  assert.equal(registered.size, 7);
+  assert.equal(registered.size, 8);
   // Off: nothing registered.
   handlers.hotkeys({}, { op: 'set', enabled: false });
   assert.equal(registered.size, 0);

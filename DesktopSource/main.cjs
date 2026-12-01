@@ -623,6 +623,10 @@ app.whenReady().then(() => {
           };
         }
         // Settings → OBS → Recording scene → Get Source Record: the plugin's page on obsproject.com.
+        if (op === 'captions-page') {
+          await shell.openExternal(require('./captions.cjs').PAGE);
+          return { ok: true, data: {} };
+        }
         if (op === 'vertical-page') {
           await shell.openExternal(require('./obs-controls.cjs').VERTICAL_PAGE);
           return { ok: true, data: {} };

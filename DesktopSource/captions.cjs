@@ -1,0 +1,305 @@
+'use strict';
+// Live captions (1.2.0) with the LocalVocal OBS plugin (locaal-ai/obs-localvocal): speech to text on this PC with
+// OpenAI's Whisper, written into an OBS Text source, so the captions are part of the picture on every platform and
+// in recordings and clips. UniversalCollab sets it up through obs-websocket:
+// - a Text source "UniversalCollab captions" (bottom centre, large white text with a black outline), added to the
+//   current scene;
+// - LocalVocal's filter "UniversalCollab captions" on the chosen microphone, writing into that source, with the
+//   chosen language and model, and optionally a transcript (.srt) next to the recordings, renamed to match each
+//   recording;
+// - Captions on / off: the filter switched on or off; the text is cleared when off.
+// LocalVocal has no obs-websocket requests of its own: everything is its filter's settings.
+const path = require('node:path');
+
+const KIND = 'transcription_filter_audio_filter';
+const FILTER = 'UniversalCollab captions';
+const TEXT = 'UniversalCollab captions';
+const PAGE =
+  'https://obsproject.com/forum/resources/localvocal-local-live-captions-translation-on-the-go.1769/';
+const TEXT_KINDS = ['text_gdiplus_v3', 'text_gdiplus_v2', 'text_ft2_source_v2'];
+// Whisper models by speed: Tiny English is included with LocalVocal; others are downloaded by OBS the first time
+// (OBS shows the download). Multilingual models for any language other than English.
+const MODELS = {
+  en: {
+    fast: 'Whisper Tiny English (74Mb)',
+    balanced: 'Whisper Base English q5 (57Mb)',
+    accurate: 'Whisper Small English q5 (181Mb)'
+  },
+  other: {
+    fast: 'Whisper Tiny (74Mb)',
+    balanced: 'Whisper Base q5 (57Mb)',
+    accurate: 'Whisper Small q5 (181Mb)'
+  }
+};
+const LANGUAGES = [
+  'en',
+  'auto',
+  'es',
+  'fr',
+  'de',
+  'it',
+  'pt',
+  'nl',
+  'pl',
+  'ru',
+  'uk',
+  'tr',
+  'ja',
+  'ko',
+  'zh',
+  'ar',
+  'hi'
+];
+
+// What the window may ask for, checked.
+function choice(i = {}) {
+  const language = LANGUAGES.includes(i.language) ? i.language : 'en';
+  const quality = ['fast', 'balanced', 'accurate'].includes(i.quality) ? i.quality : 'fast';
+  const mic = typeof i.mic === 'string' && i.mic.trim() && i.mic.length <= 256 ? i.mic : '';
+  return {
+    language,
+    quality,
+    mic,
+    transcript: i.transcript === true,
+    model: MODELS[language === 'en' ? 'en' : 'other'][quality]
+  };
+}
+
+// The filter's settings for a choice. recordDir: OBS's recordings folder (for the transcript).
+function filterSettings(c, recordDir = '') {
+  return {
+    subtitle_sources: TEXT,
+    whisper_model_path: c.model,
+    whisper_language_select: c.language,
+    process_while_muted: false,
+    caption_to_stream: false,
+    translate: false,
+    buffered_output: true,
+    buffer_num_lines: 2,
+    buffer_num_chars_per_line: 42,
+    file_output_enable: !!(c.transcript && recordDir),
+    ...(c.transcript && recordDir
+      ? {
+          subtitle_output_filename: path.join(recordDir, 'UniversalCollab captions.srt'),
+          subtitle_save_srt: true,
+          truncate_output_file: false,
+          rename_file_to_match_recording: true,
+          only_while_recording: true
+        }
+      : {})
+  };
+}
+
+// The caption text's look for each text source kind, and where it goes on a canvas of w × h.
+function textSettings(kind, w = 1920) {
+  const width = Math.round(w * 0.8);
+  if (kind === 'text_ft2_source_v2')
+    return {
+      text: '',
+      font: { face: 'Sans Serif', size: 56, style: 'Bold', flags: 1 },
+      outline: true,
+      drop_shadow: false,
+      word_wrap: true,
+      custom_width: width,
+      color1: 0xffffffff,
+      color2: 0xffffffff
+    };
+  return {
+    text: '',
+    font: { face: 'Arial', size: 56, style: 'Bold', flags: 1 },
+    color: 0xffffff,
+    outline: true,
+    outline_size: 6,
+    outline_color: 0x000000,
+    align: 'center',
+    valign: 'bottom',
+    extents: true,
+    extents_cx: width,
+    extents_cy: 170,
+    extents_wrap: true
+  };
+}
+function placement(w = 1920, h = 1080) {
+  // Bottom centre (OBS alignment: 8 = bottom, centred left to right), above the bottom edge.
+  return { positionX: Math.round(w / 2), positionY: Math.round(h - h * 0.06), alignment: 8 };
+}
+
+class Captions {
+  // call: (requestType, data) → Promise (OBSControls.call).
+  constructor(call) {
+    this.call = call;
+    this.where = ''; // the microphone the filter was put on
+  }
+  async installed() {
+    try {
+      const { sourceFilterKinds } = await this.call('GetSourceFilterKindList');
+      return sourceFilterKinds.includes(KIND);
+    } catch {
+      return null; // older obs-websocket: unknown until set up
+    }
+  }
+  async filterOn(mic) {
+    try {
+      const f = await this.call('GetSourceFilter', { sourceName: mic, filterName: FILTER });
+      return f.filterKind === KIND ? f : null;
+    } catch {
+      return null;
+    }
+  }
+  // Microphones and other audio inputs to choose from, and which one has the captions filter.
+  async info(i = {}) {
+    const { inputs } = await this.call('GetInputList');
+    const audio = [];
+    let where = '',
+      enabled = false,
+      model = '';
+    for (const input of inputs) {
+      const k = input.inputKind || '';
+      if (
+        !/input_capture|output_capture|dshow|pulse|alsa|coreaudio|jack|wasapi|ffmpeg_source|v4l2|av_capture/.test(
+          k
+        )
+      )
+        continue;
+      audio.push(input.inputName);
+      const f = await this.filterOn(input.inputName);
+      if (f && !where) {
+        where = input.inputName;
+        enabled = !!f.filterEnabled;
+        model = f.filterSettings?.whisper_model_path || '';
+      }
+    }
+    this.where = where;
+    const text = inputs.some(x => x.inputName === TEXT);
+    const mic = choice(i).mic;
+    return {
+      installed: await this.installed(),
+      inputs: audio,
+      suggested: mic && audio.includes(mic) ? mic : audio.find(n => /mic/i.test(n)) || audio[0] || '',
+      setUp: !!where && text,
+      on: enabled,
+      mic: where,
+      model,
+      textSource: text,
+      page: PAGE
+    };
+  }
+  // Creates or updates the caption text source and the filter for this choice. Captions stay as they were (on/off).
+  async setup(i = {}, recordDir = '') {
+    const c = choice(i);
+    if (!c.mic) throw Error('Choose the microphone to caption.');
+    if ((await this.installed()) === false)
+      throw Error(
+        'LocalVocal is not installed in OBS. Get it (Tools → Live captions → Get LocalVocal), then restart OBS.'
+      );
+    const { inputs } = await this.call('GetInputList');
+    if (!inputs.some(x => x.inputName === c.mic))
+      throw Error('OBS has no audio source called "' + c.mic + '".');
+    // The text source, in the current scene, at the bottom.
+    const video = await this.call('GetVideoSettings');
+    const { currentProgramSceneName: scene } = await this.call('GetCurrentProgramScene');
+    if (!inputs.some(x => x.inputName === TEXT)) {
+      const { inputKinds } = await this.call('GetInputKindList', { unversioned: false });
+      const kind = TEXT_KINDS.find(k => inputKinds.includes(k));
+      if (!kind) throw Error('This OBS has no Text source.');
+      await this.call('CreateInput', {
+        sceneName: scene,
+        inputName: TEXT,
+        inputKind: kind,
+        inputSettings: textSettings(kind, video.baseWidth),
+        sceneItemEnabled: true
+      });
+      const { sceneItemId } = await this.call('GetSceneItemId', { sceneName: scene, sourceName: TEXT });
+      await this.call('SetSceneItemTransform', {
+        sceneName: scene,
+        sceneItemId,
+        sceneItemTransform: placement(video.baseWidth, video.baseHeight)
+      });
+    }
+    // The filter: moved if another microphone was chosen.
+    const before = (await this.info(i)).mic;
+    if (before && before !== c.mic)
+      await this.call('RemoveSourceFilter', { sourceName: before, filterName: FILTER }).catch(() => {});
+    const settings = filterSettings(c, recordDir);
+    if (await this.filterOn(c.mic))
+      await this.call('SetSourceFilterSettings', {
+        sourceName: c.mic,
+        filterName: FILTER,
+        filterSettings: settings,
+        overlay: true
+      });
+    else {
+      try {
+        await this.call('CreateSourceFilter', {
+          sourceName: c.mic,
+          filterName: FILTER,
+          filterKind: KIND,
+          filterSettings: settings
+        });
+      } catch (e) {
+        if (e.obsCode === 607) throw Error('LocalVocal is not installed in OBS. Get it, then restart OBS.');
+        if (e.obsCode === 601)
+          throw Error('"' + c.mic + '" already has a filter called "' + FILTER + '" that is not LocalVocal.');
+        throw e;
+      }
+      // New filters start off until Captions on.
+      await this.call('SetSourceFilterEnabled', {
+        sourceName: c.mic,
+        filterName: FILTER,
+        filterEnabled: false
+      });
+    }
+    this.where = c.mic;
+    return this.info(i);
+  }
+  // Puts the caption text into the current scene if it is not there (e.g. after switching scenes).
+  async addToScene() {
+    const { currentProgramSceneName: scene } = await this.call('GetCurrentProgramScene');
+    const { sceneItems } = await this.call('GetSceneItemList', { sceneName: scene });
+    if (sceneItems.some(s => s.sourceName === TEXT)) return { scene, added: false };
+    const video = await this.call('GetVideoSettings');
+    const { sceneItemId } = await this.call('CreateSceneItem', {
+      sceneName: scene,
+      sourceName: TEXT,
+      sceneItemEnabled: true
+    });
+    await this.call('SetSceneItemTransform', {
+      sceneName: scene,
+      sceneItemId,
+      sceneItemTransform: placement(video.baseWidth, video.baseHeight)
+    });
+    return { scene, added: true };
+  }
+  async set(on) {
+    const mic = this.where || (await this.info()).mic;
+    if (!mic) throw Error('Set up live captions first (Tools → Live captions).');
+    await this.call('SetSourceFilterEnabled', { sourceName: mic, filterName: FILTER, filterEnabled: !!on });
+    // Off: the last words do not stay on screen.
+    if (!on)
+      await this.call('SetInputSettings', {
+        inputName: TEXT,
+        inputSettings: { text: '' },
+        overlay: true
+      }).catch(() => {});
+    return { on: !!on, mic };
+  }
+  async toggle() {
+    const i = await this.info();
+    if (!i.mic) throw Error('Set up live captions first (Tools → Live captions).');
+    return this.set(!i.on);
+  }
+}
+
+module.exports = {
+  Captions,
+  choice,
+  filterSettings,
+  textSettings,
+  placement,
+  KIND,
+  FILTER,
+  TEXT,
+  PAGE,
+  MODELS,
+  LANGUAGES
+};
