@@ -168,6 +168,7 @@ You need:
 - [ ] With LocalVocal installed (restart OBS after installing): choose the mic, English, Fast; Set up captions in OBS adds "UniversalCollab captions" at the bottom of the current scene (large white text, black outline) and the filter on the mic (OBS → mic → Filters).
 - [ ] Tools → Live captions → Captions now shows the words as they appear; muting the mic in OBS says LocalVocal is not listening; Show OBS window shows the captions in the scene.
 - [ ] Captions on: speech appears as text within a second or two; viewers see it on Twitch / YouTube / Kick; it is in recordings and clips. Captions off clears the text.
+- [ ] Look (Tools → Live captions): font, size, text colour, outline and box behind the words change the captions in OBS within a moment; the preview matches; Reset look goes back to white bold Arial with a black outline.
 - [ ] Ctrl+Alt+L (Tools → Keyboard shortcuts on) and the phone remote's Captions action switch captions on and off.
 - [ ] Balanced / Accurate: OBS downloads the model the first time (OBS shows the download), then captions work.
 - [ ] Save a transcript: after a recording, an .srt named like the recording is in the recordings folder.

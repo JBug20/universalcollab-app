@@ -124,6 +124,105 @@ function placement(w = 1920, h = 1080) {
   return { positionX: Math.round(w / 2), positionY: Math.round(h - h * 0.06), alignment: 8 };
 }
 
+// The look of the captions (Tools → Live captions → Look), checked: font from a list, size, colours as #rrggbb,
+// outline, and a background box behind the words (Windows text source only).
+const FONTS = [
+  'Arial',
+  'Segoe UI',
+  'Verdana',
+  'Tahoma',
+  'Trebuchet MS',
+  'Calibri',
+  'Impact',
+  'Comic Sans MS',
+  'Consolas',
+  'Sans Serif'
+];
+const STYLE_DEFAULT = {
+  font: 'Arial',
+  size: 56,
+  bold: true,
+  color: '#ffffff',
+  outline: true,
+  outlineColor: '#000000',
+  background: false,
+  backgroundColor: '#000000',
+  backgroundOpacity: 60
+};
+const hex = (v, d) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
+function style(i = {}) {
+  const n = (v, min, max, d) =>
+    Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v)))) : d;
+  return {
+    font: FONTS.includes(i.font) ? i.font : STYLE_DEFAULT.font,
+    size: n(i.size, 20, 160, STYLE_DEFAULT.size),
+    bold: i.bold !== false,
+    color: hex(i.color, STYLE_DEFAULT.color),
+    outline: i.outline !== false,
+    outlineColor: hex(i.outlineColor, STYLE_DEFAULT.outlineColor),
+    background: i.background === true,
+    backgroundColor: hex(i.backgroundColor, STYLE_DEFAULT.backgroundColor),
+    backgroundOpacity: n(i.backgroundOpacity, 0, 100, STYLE_DEFAULT.backgroundOpacity)
+  };
+}
+// #rrggbb ⇄ OBS colours: the Windows text source uses 0xBBGGRR; FreeType uses 0xAABBGGRR.
+const toBGR = h => {
+  const v = parseInt(h.slice(1), 16);
+  return ((v & 0xff) << 16) | (v & 0xff00) | ((v >> 16) & 0xff);
+};
+const fromBGR = n => {
+  const v = Number(n) >>> 0;
+  const r = v & 0xff,
+    g = (v >> 8) & 0xff,
+    b = (v >> 16) & 0xff;
+  return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
+};
+// OBS text source settings for a look (only what the look changes).
+function styleSettings(kind, s) {
+  const font = { face: s.font, size: s.size, style: s.bold ? 'Bold' : 'Regular', flags: s.bold ? 1 : 0 };
+  if (kind === 'text_ft2_source_v2') {
+    const c = (0xff000000 | toBGR(s.color)) >>> 0;
+    return { font, color1: c, color2: c, outline: s.outline };
+  }
+  return {
+    font,
+    color: toBGR(s.color),
+    opacity: 100,
+    outline: s.outline,
+    outline_size: Math.max(2, Math.round(s.size / 9)),
+    outline_color: toBGR(s.outlineColor),
+    outline_opacity: 100,
+    bk_color: toBGR(s.backgroundColor),
+    bk_opacity: s.background ? s.backgroundOpacity : 0
+  };
+}
+// The look a text source has now (for the window), from its settings.
+function styleOf(kind, t = {}) {
+  const f = t.font || {};
+  const base = {
+    ...STYLE_DEFAULT,
+    font: FONTS.includes(f.face) ? f.face : STYLE_DEFAULT.font,
+    size: Number(f.size) || STYLE_DEFAULT.size,
+    bold: f.flags === undefined ? STYLE_DEFAULT.bold : !!(f.flags & 1)
+  };
+  if (kind === 'text_ft2_source_v2')
+    return {
+      ...base,
+      color: t.color1 !== undefined ? fromBGR(t.color1) : base.color,
+      outline: t.outline !== false,
+      background: false
+    };
+  return {
+    ...base,
+    color: t.color !== undefined ? fromBGR(t.color) : base.color,
+    outline: t.outline !== false,
+    outlineColor: t.outline_color !== undefined ? fromBGR(t.outline_color) : base.outlineColor,
+    background: Number(t.bk_opacity) > 0,
+    backgroundColor: t.bk_color !== undefined ? fromBGR(t.bk_color) : base.backgroundColor,
+    backgroundOpacity: Number(t.bk_opacity) > 0 ? Number(t.bk_opacity) : base.backgroundOpacity
+  };
+}
+
 class Captions {
   // call: (requestType, data) → Promise (OBSControls.call).
   constructor(call) {
@@ -297,6 +396,23 @@ class Captions {
       .catch(() => false);
     return { setUp: !!f, on: !!f?.filterEnabled, text, muted, mic };
   }
+  // The captions' look: read from the text source, and changed there (OBS shows the change straight away).
+  async getStyle() {
+    const r = await this.call('GetInputSettings', { inputName: TEXT }).catch(() => null);
+    if (!r) throw Error('Set up live captions first (Tools → Live captions).');
+    return { ...styleOf(r.inputKind, r.inputSettings), canBackground: r.inputKind !== 'text_ft2_source_v2' };
+  }
+  async setStyle(i = {}) {
+    const r = await this.call('GetInputSettings', { inputName: TEXT }).catch(() => null);
+    if (!r) throw Error('Set up live captions first (Tools → Live captions).');
+    const s = style(i);
+    await this.call('SetInputSettings', {
+      inputName: TEXT,
+      inputSettings: styleSettings(r.inputKind, s),
+      overlay: true
+    });
+    return { ...s, canBackground: r.inputKind !== 'text_ft2_source_v2' };
+  }
   async toggle() {
     const i = await this.info();
     if (!i.mic) throw Error('Set up live captions first (Tools → Live captions).');
@@ -306,6 +422,13 @@ class Captions {
 
 module.exports = {
   Captions,
+  style,
+  styleSettings,
+  styleOf,
+  toBGR,
+  fromBGR,
+  FONTS,
+  STYLE_DEFAULT,
   choice,
   filterSettings,
   textSettings,

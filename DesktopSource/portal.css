@@ -2301,3 +2301,43 @@ dialog.stream-report {
   min-height: 1.4em;
   overflow-wrap: anywhere;
 }
+.captions-look {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.captions-look h3 {
+  margin: 0 0 8px;
+}
+.captions-look-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: end;
+  margin: 8px 0;
+}
+.captions-look-row label {
+  min-width: 120px;
+}
+.captions-look input[type='color'] {
+  display: block;
+  width: 56px;
+  height: 32px;
+  padding: 2px;
+}
+.captions-look input[type='number'] {
+  display: block;
+  width: 80px;
+}
+.captions-preview {
+  padding: 14px;
+  border-radius: 8px;
+  text-align: center;
+  background: repeating-linear-gradient(45deg, #2b2a36 0 12px, #3a3947 12px 24px);
+}
+.captions-preview span {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+}

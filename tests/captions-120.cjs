@@ -100,7 +100,12 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
           filters.delete(d.sourceName);
           return {};
         case 'GetInputSettings':
-          return { inputSettings: texts[d.inputName] || {} };
+          if (!inputs.some(x => x.inputName === d.inputName))
+            throw err(600, 'No source was found by the name.');
+          return {
+            inputKind: (inputs.find(x => x.inputName === d.inputName) || {}).inputKind,
+            inputSettings: texts[d.inputName] || {}
+          };
         case 'GetInputMute':
           return { inputMuted: d.inputName === muted };
         case 'SetInputSettings':
@@ -220,6 +225,53 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
   await new OBSControls(l.link).handle('captions-setup', { mic: 'Mic/Aux' });
   assert.equal(l.calls.find(([t]) => t === 'CreateInput')[1].inputKind, 'text_ft2_source_v2');
   assert.equal(l.texts[C.TEXT].word_wrap, true);
+
+  // Look: checked choices, OBS colours (Windows 0xBBGGRR, FreeType 0xAABBGGRR), applied to the text source.
+  assert.deepEqual(C.style({ font: 'Wingdings', size: 999, color: 'red', backgroundOpacity: -5 }), {
+    ...C.STYLE_DEFAULT,
+    size: 160,
+    backgroundOpacity: 0
+  });
+  assert.equal(C.toBGR('#ff8000'), 0x0080ff);
+  assert.equal(C.fromBGR(0x0080ff), '#ff8000');
+  const win = C.styleSettings(
+    'text_gdiplus_v3',
+    C.style({ color: '#ffd700', background: true, backgroundOpacity: 70, size: 72 })
+  );
+  assert.equal(win.color, 0x00d7ff);
+  assert.equal(win.bk_opacity, 70);
+  assert.equal(win.outline_size, 8);
+  assert.deepEqual(win.font, { face: 'Arial', size: 72, style: 'Bold', flags: 1 });
+  assert.equal(C.styleSettings('text_gdiplus_v3', C.style({})).bk_opacity, 0, 'no box unless chosen');
+  assert.equal(C.styleSettings('text_ft2_source_v2', C.style({ color: '#00ff00' })).color1, 0xff00ff00);
+  {
+    const o = fakeOBS();
+    const c = new OBSControls(o.link);
+    await assert.rejects(c.handle('captions-style', {}), /Set up live captions first/);
+    await c.handle('captions-setup', { mic: 'Mic/Aux' });
+    const before = await c.handle('captions-style', {});
+    assert.deepEqual(
+      [before.font, before.size, before.color, before.outline, before.canBackground],
+      ['Arial', 56, '#ffffff', true, true]
+    );
+    const after = await c.handle('captions-style-set', {
+      font: 'Impact',
+      size: 64,
+      color: '#ffd700',
+      background: true,
+      backgroundOpacity: 50
+    });
+    assert.equal(after.font, 'Impact');
+    assert.equal(o.texts[C.TEXT].font.face, 'Impact');
+    assert.equal(o.texts[C.TEXT].color, 0x00d7ff);
+    assert.equal(o.texts[C.TEXT].bk_opacity, 50);
+    assert.equal(o.texts[C.TEXT].text, '', 'the words are left alone');
+    const read = await c.handle('captions-style', {});
+    assert.deepEqual(
+      [read.font, read.size, read.color, read.background, read.backgroundOpacity],
+      ['Impact', 64, '#ffd700', true, 50]
+    );
+  }
 
   console.log(
     'PASS live captions: LocalVocal set up on the mic, text source placed, on/off, moved, missing plugin.'

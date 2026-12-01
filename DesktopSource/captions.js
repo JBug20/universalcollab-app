@@ -87,6 +87,164 @@
       return l;
     };
 
+    // ---- Look: font, size, colours, outline, background box (applied to OBS straight away) ----
+    const FONTS = [
+      'Arial',
+      'Segoe UI',
+      'Verdana',
+      'Tahoma',
+      'Trebuchet MS',
+      'Calibri',
+      'Impact',
+      'Comic Sans MS',
+      'Consolas',
+      'Sans Serif'
+    ];
+    const input = (id, type, attrs = {}) => {
+      const i = el('input');
+      i.id = id;
+      i.type = type;
+      Object.assign(i, attrs);
+      return i;
+    };
+    const check = (id, text) => {
+      const i = input(id, 'checkbox');
+      const l = el('label', ' ' + text, 'check-row');
+      l.prepend(i);
+      return [i, l];
+    };
+    const look = {
+      font: select(
+        'captionsFont',
+        FONTS.map(f => [f, f])
+      ),
+      size: input('captionsSize', 'number', { min: 20, max: 160, step: 2 }),
+      color: input('captionsColor', 'color'),
+      outlineColor: input('captionsOutlineColor', 'color'),
+      backgroundColor: input('captionsBackgroundColor', 'color'),
+      backgroundOpacity: input('captionsBackgroundOpacity', 'range', { min: 0, max: 100, step: 5 })
+    };
+    const [bold, boldLabel] = check('captionsBold', 'Bold');
+    const [outline, outlineLabel] = check('captionsOutline', 'Outline around the letters');
+    const [background, backgroundLabel] = check('captionsBackground', 'Box behind the words');
+    const preview = el('div', null, 'captions-preview');
+    preview.id = 'captionsPreview';
+    const previewText = el('span', 'This is how your captions look');
+    preview.append(previewText);
+    const lookBox = el('div', null, 'captions-look');
+    lookBox.id = 'captionsLook';
+    const lookRow = (...kids) => {
+      const d = el('div', null, 'captions-look-row');
+      d.append(...kids);
+      return d;
+    };
+    const resetLook = btn(
+      'Reset look',
+      () => {
+        fillLook({});
+        void applyLook();
+      },
+      'captionsLookReset'
+    );
+    lookBox.append(
+      el('h3', 'Look'),
+      preview,
+      lookRow(field('Font', look.font), field('Size', look.size), field('Text colour', look.color)),
+      lookRow(boldLabel, outlineLabel, field('Outline colour', look.outlineColor)),
+      lookRow(
+        backgroundLabel,
+        field('Box colour', look.backgroundColor),
+        field('Box see-through ← → solid', look.backgroundOpacity)
+      ),
+      resetLook
+    );
+    const DEFAULT_LOOK = {
+      font: 'Arial',
+      size: 56,
+      bold: true,
+      color: '#ffffff',
+      outline: true,
+      outlineColor: '#000000',
+      background: false,
+      backgroundColor: '#000000',
+      backgroundOpacity: 60
+    };
+    function readLook() {
+      return {
+        font: look.font.value,
+        size: Number(look.size.value),
+        bold: bold.checked,
+        color: look.color.value,
+        outline: outline.checked,
+        outlineColor: look.outlineColor.value,
+        background: background.checked,
+        backgroundColor: look.backgroundColor.value,
+        backgroundOpacity: Number(look.backgroundOpacity.value)
+      };
+    }
+    function fillLook(l) {
+      const v = { ...DEFAULT_LOOK, ...l };
+      look.font.value = v.font;
+      look.size.value = String(v.size);
+      bold.checked = v.bold;
+      look.color.value = v.color;
+      outline.checked = v.outline;
+      look.outlineColor.value = v.outlineColor;
+      background.checked = v.background;
+      look.backgroundColor.value = v.backgroundColor;
+      look.backgroundOpacity.value = String(v.backgroundOpacity);
+      backgroundLabel.hidden =
+        look.backgroundColor.parentElement.hidden =
+        look.backgroundOpacity.parentElement.hidden =
+          l.canBackground === false;
+      paintPreview();
+    }
+    // The preview: same font, colours, outline and box, at a smaller size (CSSOM: the page's CSP allows it).
+    function paintPreview() {
+      const l = readLook();
+      const st = previewText.style;
+      st.fontFamily = '"' + l.font + '", sans-serif';
+      st.fontSize = Math.round(Math.max(14, Math.min(40, l.size / 2))) + 'px';
+      st.fontWeight = l.bold ? '700' : '400';
+      st.color = l.color;
+      const w = Math.max(1, Math.round(l.size / 30));
+      st.webkitTextStroke = l.outline ? w + 'px ' + l.outlineColor : '0';
+      st.paintOrder = 'stroke fill';
+      const a = Math.round((l.background ? l.backgroundOpacity : 0) * 2.55)
+        .toString(16)
+        .padStart(2, '0');
+      st.backgroundColor = l.backgroundColor + a;
+    }
+    let lookTimer = 0,
+      lookLoaded = false;
+    async function applyLook() {
+      paintPreview();
+      clearTimeout(lookTimer);
+      lookTimer = setTimeout(async () => {
+        try {
+          await obs('captions-style-set', readLook());
+          status.textContent = 'Look updated in OBS.';
+        } catch (e) {
+          status.textContent = e?.message || 'Could not change the look.';
+        }
+      }, 300);
+    }
+    for (const i of [
+      look.font,
+      look.size,
+      look.color,
+      look.outlineColor,
+      look.backgroundColor,
+      look.backgroundOpacity,
+      bold,
+      outline,
+      background
+    ])
+      i.addEventListener(
+        i.type === 'range' || i.type === 'color' || i.type === 'number' ? 'input' : 'change',
+        () => applyLook()
+      );
+
     const dialog = el('dialog');
     dialog.id = 'liveCaptionsWindow';
     dialog.setAttribute('aria-label', 'Live captions');
@@ -142,7 +300,7 @@
       el('h2', 'Live captions'),
       el(
         'p',
-        'Subtitles from your speech, made on this PC by the free LocalVocal plugin for OBS (OpenAI Whisper, nothing is sent online). They are part of the video, so viewers on every platform see them, and they are in recordings and clips. Change the look in OBS: double-click the "UniversalCollab captions" source.',
+        'Subtitles from your speech, made on this PC by the free LocalVocal plugin for OBS (OpenAI Whisper, nothing is sent online). They are part of the video, so viewers on every platform see them, and they are in recordings and clips. Change their font and colours under Look below; move or resize them in OBS (the "UniversalCollab captions" source).',
         'hint'
       ),
       state,
@@ -157,6 +315,7 @@
         'hint'
       ),
       row1,
+      lookBox,
       status,
       row2
     );
@@ -193,6 +352,13 @@
       state.classList.toggle('bad', bad);
       getButton.hidden = i?.installed !== false;
       onButton.textContent = i?.on ? 'Captions off' : 'Captions on';
+      lookBox.hidden = !i?.setUp;
+      if (i?.setUp && !lookLoaded) {
+        lookLoaded = true;
+        obs('captions-style')
+          .then(fillLook)
+          .catch(() => fillLook({}));
+      }
       onButton.disabled = sceneButton.disabled = !i?.setUp;
       setupButton.disabled = !window.obsConnected || i?.installed === false || !names.length;
     }
@@ -301,6 +467,7 @@
     };
     window.openLiveCaptions = async () => {
       status.textContent = '';
+      lookLoaded = false;
       if (!dialog.open) dialog.showModal();
       await refresh();
     };

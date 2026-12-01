@@ -295,6 +295,25 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
             return { on: c.on, mic: c.mic };
           }
           if (op === 'captions-add-scene') return { scene: 'Main', added: true };
+          if (op === 'captions-style')
+            return {
+              font: 'Arial',
+              size: 56,
+              bold: true,
+              color: '#ffffff',
+              outline: true,
+              outlineColor: '#000000',
+              background: false,
+              backgroundColor: '#000000',
+              backgroundOpacity: 60,
+              canBackground: true,
+              ...(c.look || {})
+            };
+          if (op === 'captions-style-set') {
+            c.look = { ...input };
+            delete c.look.serverKey;
+            return { ...c.look, canBackground: true };
+          }
           if (op === 'captions-live')
             return { setUp: !!c.mic, on: !!c.on, text: c.text || '', muted: !!c.muted, mic: c.mic };
           if (op === 'captions-page') return {};

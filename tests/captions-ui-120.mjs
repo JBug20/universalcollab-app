@@ -63,6 +63,30 @@ try {
   await page.waitForFunction(() => /Listening/.test(captionsNowHint.textContent));
   await page.locator('#captionsOnOff').click();
   await page.waitForFunction(() => /Captions are off\. Press Captions on/.test(captionsNowHint.textContent));
+  // Look: shown once set up, filled from OBS, changes go to OBS (after a short pause) and show in the preview.
+  await page.locator('#captionsLook').waitFor({ state: 'visible' });
+  await page.waitForFunction(() => document.getElementById('captionsFont').value === 'Arial');
+  await page.locator('#captionsFont').selectOption('Impact');
+  await page.locator('#captionsColor').fill('#ffd700');
+  await page.locator('#captionsBackground').check();
+  await page.waitForFunction(
+    () => window.fakeCaptions.look?.font === 'Impact' && window.fakeCaptions.look?.background === true
+  );
+  const look = await page.evaluate(() => window.fakeCaptions.look);
+  assert.equal(look.color, '#ffd700');
+  assert.equal(look.size, 56);
+  await page.waitForFunction(() => /Look updated in OBS/.test(captionsStatus.textContent));
+  const pv = await page
+    .locator('#captionsPreview span')
+    .evaluate(n => [n.style.fontFamily, n.style.color, n.style.backgroundColor]);
+  assert.match(pv[0], /Impact/);
+  assert.equal(pv[1], 'rgb(255, 215, 0)');
+  assert.notEqual(pv[2], 'rgba(0, 0, 0, 0)', 'box shown in the preview');
+  // Reset look.
+  await page.locator('#captionsLookReset').click();
+  await page.waitForFunction(
+    () => window.fakeCaptions.look?.font === 'Arial' && window.fakeCaptions.look?.background === false
+  );
   // Add to this scene.
   await page.locator('#captionsAddScene').click();
   await page.waitForFunction(() => /Captions added to the scene "Main"/.test(captionsStatus.textContent));
