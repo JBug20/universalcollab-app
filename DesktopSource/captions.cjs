@@ -283,6 +283,20 @@ class Captions {
       }).catch(() => {});
     return { on: !!on, mic };
   }
+  // What the captions say right now, for Tools → Live captions: the text LocalVocal last wrote, whether captions
+  // are on, and whether the microphone is muted in OBS (LocalVocal does not listen to a muted microphone).
+  async live() {
+    const mic = this.where || (await this.info()).mic;
+    if (!mic) return { setUp: false, on: false, text: '', muted: false, mic: '' };
+    const f = await this.filterOn(mic);
+    const text = await this.call('GetInputSettings', { inputName: TEXT })
+      .then(r => String(r.inputSettings?.text || '').slice(0, 500))
+      .catch(() => '');
+    const muted = await this.call('GetInputMute', { inputName: mic })
+      .then(r => !!r.inputMuted)
+      .catch(() => false);
+    return { setUp: !!f, on: !!f?.filterEnabled, text, muted, mic };
+  }
   async toggle() {
     const i = await this.info();
     if (!i.mic) throw Error('Set up live captions first (Tools → Live captions).');

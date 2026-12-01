@@ -710,6 +710,7 @@ class OBSControls {
       if (op === 'captions-off') return this.captions.set(false);
       if (op === 'captions-toggle') return this.captions.toggle();
       if (op === 'captions-add-scene') return this.captions.addToScene();
+      if (op === 'captions-live') return this.captions.live();
     }
     if (op === 'replay-status') return this.replayStatus();
     if (op === 'replay-start') return this.replayStart();

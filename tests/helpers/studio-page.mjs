@@ -295,6 +295,8 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
             return { on: c.on, mic: c.mic };
           }
           if (op === 'captions-add-scene') return { scene: 'Main', added: true };
+          if (op === 'captions-live')
+            return { setUp: !!c.mic, on: !!c.on, text: c.text || '', muted: !!c.muted, mic: c.mic };
           if (op === 'captions-page') return {};
           return {
             installed: c.installed,

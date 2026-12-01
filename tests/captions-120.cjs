@@ -18,6 +18,7 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
   const scenes = { Live: [], Chatting: [] };
   let program = 'Live';
   const texts = {};
+  let muted = '';
   const err = (code, msg) => Object.assign(Error(msg), { obsCode: code });
   const link = {
     ready: true,
@@ -43,7 +44,9 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
               'SetSourceFilterSettings',
               'SetSourceFilterEnabled',
               'RemoveSourceFilter',
-              'SetInputSettings'
+              'SetInputSettings',
+              'GetInputSettings',
+              'GetInputMute'
             ]
           };
         case 'GetSourceFilterKindList':
@@ -96,6 +99,10 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
         case 'RemoveSourceFilter':
           filters.delete(d.sourceName);
           return {};
+        case 'GetInputSettings':
+          return { inputSettings: texts[d.inputName] || {} };
+        case 'GetInputMute':
+          return { inputMuted: d.inputName === muted };
         case 'SetInputSettings':
           texts[d.inputName] = { ...texts[d.inputName], ...d.inputSettings };
           return {};
@@ -103,7 +110,7 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
       throw Error('unexpected ' + t);
     }
   };
-  return { link, calls, filters, scenes, texts, setProgram: s => (program = s) };
+  return { link, calls, filters, scenes, texts, setProgram: s => (program = s), mute: n => (muted = n) };
 }
 
 (async () => {
@@ -176,6 +183,18 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
   await c.handle('captions-on', {});
   await c.handle('captions-setup', { mic: 'Elgato 4K Pro', language: 'en' });
   assert.equal(o.filters.get('Elgato 4K Pro').filterEnabled, true);
+  // Captions now: the words on screen, on/off, and a muted mic (LocalVocal does not listen to it).
+  o.texts[C.TEXT].text = 'hola a todos';
+  assert.deepEqual(await c.handle('captions-live', {}), {
+    setUp: true,
+    on: true,
+    text: 'hola a todos',
+    muted: false,
+    mic: 'Elgato 4K Pro'
+  });
+  o.mute('Elgato 4K Pro');
+  assert.equal((await c.handle('captions-live', {})).muted, true);
+  assert.equal((await new OBSControls(fakeOBS().link).handle('captions-live', {})).setUp, false);
   // Add to another scene, once.
   o.setProgram('Chatting');
   assert.deepEqual(await c.handle('captions-add-scene', {}), { scene: 'Chatting', added: true });

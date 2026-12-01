@@ -103,6 +103,16 @@
     const transcript = el('input');
     transcript.type = 'checkbox';
     transcript.id = 'captionsTranscript';
+    // What the captions say right now (checked every second while this window is open).
+    const nowBox = el('div', null, 'captions-now');
+    nowBox.id = 'captionsNow';
+    const nowLabel = el('strong', 'Captions now');
+    const nowText = el('p', null, 'captions-now-text');
+    nowText.id = 'captionsNowText';
+    nowText.setAttribute('aria-live', 'polite');
+    const nowHint = el('p', null, 'hint');
+    nowHint.id = 'captionsNowHint';
+    nowBox.append(nowLabel, nowText, nowHint);
     const transcriptLabel = el('label', ' Save a transcript (.srt) next to each recording', 'check-row');
     transcriptLabel.prepend(transcript);
     const setupButton = btn('Set up captions in OBS', () => setup(), 'captionsSetup');
@@ -113,9 +123,19 @@
     const row1 = el('div', null, 'assist-actions');
     row1.append(setupButton, onButton, sceneButton);
     const row2 = el('div', null, 'assist-actions');
+    const showObs = btn(
+      'Show OBS window',
+      () =>
+        run(async () => {
+          const r = await window.showOBSWindow?.();
+          return r?.shown ? 'OBS window shown: the captions are at the bottom of the scene.' : undefined;
+        }),
+      'captionsShowObs'
+    );
     row2.append(
       getButton,
       checkButton,
+      showObs,
       btn('Close', () => dialog.close())
     );
     dialog.append(
@@ -126,6 +146,7 @@
         'hint'
       ),
       state,
+      nowBox,
       field('Microphone', mic),
       field('Language you speak', language),
       field('Speed and accuracy', quality),
@@ -229,6 +250,46 @@
         : 'The scene "' + r.scene + '" already has the captions.';
     }
     for (const input of [mic, language, quality, transcript]) input.addEventListener('change', choices);
+
+    // ---- Captions now ----
+    let onSince = 0,
+      lastWords = 0,
+      lastText = '';
+    function paintNow(l) {
+      nowBox.hidden = !l?.setUp;
+      if (!l?.setUp) return;
+      const now = Date.now();
+      if (!l.on) {
+        onSince = 0;
+        nowText.textContent = '—';
+        nowHint.textContent = 'Captions are off. Press Captions on, then talk.';
+        nowBox.classList.remove('bad');
+        return;
+      }
+      onSince ||= now;
+      if (l.text && l.text !== lastText) lastWords = now;
+      lastText = l.text;
+      nowText.textContent = l.text || '…';
+      let hint = '',
+        bad = false;
+      if (l.muted) {
+        hint = '"' + l.mic + '" is muted in OBS, so LocalVocal is not listening. Unmute it.';
+        bad = true;
+      } else if (!l.text && now - onSince > 20000) {
+        hint =
+          'No words yet. Talk into "' +
+          l.mic +
+          '" (is it the mic you use?). With Balanced or Accurate, OBS may still be downloading the speech model: Show OBS window to see the download. Use Fast to start straight away.';
+        bad = true;
+      } else if (l.text && now - lastWords < 4000) hint = 'Working: these are the words on screen now.';
+      else hint = 'Listening. Words appear here and on stream as you talk.';
+      nowHint.textContent = hint;
+      nowBox.classList.toggle('bad', bad);
+    }
+    setInterval(async () => {
+      if (!dialog.open || !window.obsConnected || busy) return;
+      paintNow(await obs('captions-live').catch(() => null));
+    }, 1000);
 
     window.liveCaptions = {
       toggle: async () => {

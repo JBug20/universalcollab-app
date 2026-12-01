@@ -2284,3 +2284,20 @@ dialog.stream-report {
 #captionsState.bad {
   color: #ffb4a8;
 }
+.captions-now {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: #13121c;
+}
+.captions-now.bad {
+  border-color: #ffb4a8;
+}
+.captions-now-text {
+  margin: 6px 0;
+  font-size: 18px;
+  font-weight: 600;
+  min-height: 1.4em;
+  overflow-wrap: anywhere;
+}

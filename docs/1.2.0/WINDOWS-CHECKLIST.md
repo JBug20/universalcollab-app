@@ -166,6 +166,7 @@ You need:
 
 - [ ] Without LocalVocal: the window says it is not installed and offers Get LocalVocal.
 - [ ] With LocalVocal installed (restart OBS after installing): choose the mic, English, Fast; Set up captions in OBS adds "UniversalCollab captions" at the bottom of the current scene (large white text, black outline) and the filter on the mic (OBS → mic → Filters).
+- [ ] Tools → Live captions → Captions now shows the words as they appear; muting the mic in OBS says LocalVocal is not listening; Show OBS window shows the captions in the scene.
 - [ ] Captions on: speech appears as text within a second or two; viewers see it on Twitch / YouTube / Kick; it is in recordings and clips. Captions off clears the text.
 - [ ] Ctrl+Alt+L (Tools → Keyboard shortcuts on) and the phone remote's Captions action switch captions on and off.
 - [ ] Balanced / Accurate: OBS downloads the model the first time (OBS shows the download), then captions work.

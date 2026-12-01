@@ -46,6 +46,23 @@ try {
   assert.equal(await page.locator('#captionsOnOff').textContent(), 'Captions off');
   await page.locator('#captionsOnOff').click();
   await page.waitForFunction(() => /Captions are off/.test(captionsState.textContent));
+  // Captions now: the words as they appear, a muted mic, and nothing heard yet.
+  await page.locator('#captionsOnOff').click();
+  await page.waitForFunction(() => /Captions are on/.test(captionsState.textContent));
+  await page.evaluate(() => (window.fakeCaptions.text = 'hello chat, welcome in'));
+  await page.waitForFunction(() => captionsNowText.textContent === 'hello chat, welcome in');
+  await page.waitForFunction(() =>
+    /Working: these are the words on screen now/.test(captionsNowHint.textContent)
+  );
+  await page.evaluate(() => (window.fakeCaptions.muted = true));
+  await page.waitForFunction(() =>
+    /"Mic\/Aux" is muted in OBS, so LocalVocal is not listening/.test(captionsNowHint.textContent)
+  );
+  assert.equal(await page.locator('#captionsNow').evaluate(n => n.classList.contains('bad')), true);
+  await page.evaluate(() => Object.assign(window.fakeCaptions, { muted: false, text: '' }));
+  await page.waitForFunction(() => /Listening/.test(captionsNowHint.textContent));
+  await page.locator('#captionsOnOff').click();
+  await page.waitForFunction(() => /Captions are off\. Press Captions on/.test(captionsNowHint.textContent));
   // Add to this scene.
   await page.locator('#captionsAddScene').click();
   await page.waitForFunction(() => /Captions added to the scene "Main"/.test(captionsStatus.textContent));
