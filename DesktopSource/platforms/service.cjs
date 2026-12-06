@@ -10,12 +10,21 @@ const TW_SCOPES = [
   'moderator:manage:banned_users'
 ];
 const YT_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl';
+// Kick (official public API, OAuth 2.1 with PKCE and a client secret): read the account and channel, and change the
+// stream title and category. The redirect URL is the one registered in the Kick app (kick.com → Settings →
+// Developer); UniversalCollab listens there on this PC for the sign-in answer.
+const KICK_SCOPES = ['user:read', 'channel:read', 'channel:write'];
+const KICK_REDIRECT = 'http://localhost:18754/kick/callback';
+const PLATFORMS = ['twitch', 'youtube', 'kick'];
+const CHAT_PLATFORMS = ['twitch', 'youtube'];
 const origins = new Set([
   'https://ingest.twitch.tv',
   'https://id.twitch.tv',
   'https://api.twitch.tv',
   'https://oauth2.googleapis.com',
-  'https://www.googleapis.com'
+  'https://www.googleapis.com',
+  'https://id.kick.com',
+  'https://api.kick.com'
 ]);
 class PlatformError extends Error {
   constructor(message, status = 0, reason = '') {
@@ -29,12 +38,31 @@ const str = (v, max = 500) => {
   return v;
 };
 const provider = p => {
-  if (!['twitch', 'youtube'].includes(p)) throw new PlatformError('Unknown platform.');
+  if (!PLATFORMS.includes(p)) throw new PlatformError('Unknown platform.');
   return p;
 };
 const qs = v =>
   new URLSearchParams(Object.entries(v).filter(([, x]) => x !== undefined && x !== null)).toString();
 const clone = x => structuredClone(x);
+const NAMES = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick' };
+// The Kick redirect URL: http on this PC (localhost or 127.0.0.1), with a port and a path.
+function kickRedirect(v) {
+  let u;
+  try {
+    u = new URL(String(v || KICK_REDIRECT).trim());
+  } catch {
+    throw new PlatformError('Enter the redirect URL exactly as registered in your Kick app.');
+  }
+  if (
+    u.protocol !== 'http:' ||
+    !['localhost', '127.0.0.1'].includes(u.hostname) ||
+    u.username ||
+    u.search ||
+    u.hash
+  )
+    throw new PlatformError('The Kick redirect URL must be http://localhost:<port>/<path> on this PC.');
+  return u.href;
+}
 class PlatformService {
   constructor({
     vault,
@@ -83,12 +111,14 @@ class PlatformService {
   snapshot() {
     return {
       accounts: Object.fromEntries(
-        ['twitch', 'youtube'].map(p => [
+        PLATFORMS.map(p => [
           p,
           this.db.accounts[p] ? { id: this.db.accounts[p].id, name: this.db.accounts[p].name } : null
         ])
       ),
-      configured: Object.fromEntries(['twitch', 'youtube'].map(p => [p, !!this.db.clients[p]?.clientId])),
+      configured: Object.fromEntries(PLATFORMS.map(p => [p, !!this.db.clients[p]?.clientId])),
+      kickRedirect: this.db.clients.kick?.redirect || KICK_REDIRECT,
+      kickError: this.lastError.kick || '',
       auth: Object.fromEntries(
         Object.entries(this.pending).map(([p, x]) => [
           p,
@@ -96,7 +126,7 @@ class PlatformService {
         ])
       ),
       chats: Object.fromEntries(
-        ['twitch', 'youtube'].map(p => [
+        CHAT_PLATFORMS.map(p => [
           p,
           {
             running: !!this.chats[p],
@@ -108,7 +138,7 @@ class PlatformService {
       messages: this.messages.map(({ ...m }) => m)
     };
   }
-  async raw(url, { method = 'GET', headers = {}, body } = {}) {
+  async raw(url, { method = 'GET', headers = {}, body, text: plain = false } = {}) {
     if (!origins.has(new URL(url).origin)) throw new PlatformError('Platform endpoint rejected.');
     let r;
     try {
@@ -127,7 +157,7 @@ class PlatformService {
     try {
       const text = await r.text();
       if (text.length > 2_000_000) throw Error();
-      data = text ? JSON.parse(text) : {};
+      data = !text ? {} : plain && !/^\s*[{[]/.test(text) ? { text } : JSON.parse(text);
     } catch {
       throw new PlatformError('Platform returned an unreadable response.');
     }
@@ -167,8 +197,14 @@ class PlatformService {
       throw new PlatformError('Enter a valid OAuth Client ID.');
     if (p === 'twitch' && clientSecret)
       throw new PlatformError('Use a Twitch public client; it does not need a secret.');
+    if (p === 'kick' && !clientSecret) throw new PlatformError('Enter the Kick app’s Client Secret too.');
+    const redirect = p === 'kick' ? kickRedirect(input.redirect) : undefined;
     const old = this.db.clients[p];
-    this.db.clients[p] = { clientId, ...(clientSecret ? { clientSecret } : {}) };
+    this.db.clients[p] = {
+      clientId,
+      ...(clientSecret ? { clientSecret } : {}),
+      ...(redirect ? { redirect } : {})
+    };
     try {
       this.save();
     } catch (e) {
@@ -190,7 +226,11 @@ class PlatformService {
     if (!a.refreshToken) throw new PlatformError('Reconnect your account to renew access.');
     this.refreshing[p] = (async () => {
       const t = await this.form(
-        p === 'twitch' ? 'https://id.twitch.tv/oauth2/token' : 'https://oauth2.googleapis.com/token',
+        p === 'twitch'
+          ? 'https://id.twitch.tv/oauth2/token'
+          : p === 'kick'
+            ? 'https://id.kick.com/oauth/token'
+            : 'https://oauth2.googleapis.com/token',
         {
           client_id: c.clientId,
           client_secret: c.clientSecret,
@@ -212,7 +252,12 @@ class PlatformService {
     if (a.expiresAt < this.now() + 60000) a = await this.refreshed(p);
     if ((this.cooldown[p] || 0) > this.now())
       throw new PlatformError('Platform rate limit reached. Wait before retrying.');
-    const base = p === 'twitch' ? 'https://api.twitch.tv/helix/' : 'https://www.googleapis.com/youtube/v3/';
+    const base =
+      p === 'twitch'
+        ? 'https://api.twitch.tv/helix/'
+        : p === 'kick'
+          ? 'https://api.kick.com/public/'
+          : 'https://www.googleapis.com/youtube/v3/';
     try {
       return await this.raw(base + route, {
         method,
@@ -255,8 +300,10 @@ class PlatformService {
     provider(p);
     if (!this.db.clients[p])
       throw new PlatformError(
-        (p === 'twitch' ? 'Twitch' : 'YouTube') +
-          ' sign-in is not configured in this build. Ask the app owner for a version with platform sign-in enabled.'
+        NAMES[p] +
+          (p === 'kick'
+            ? ' sign-in is not set up yet: enter your Kick app’s Client ID and Client Secret under Settings → Application connections.'
+            : ' sign-in is not configured in this build. Ask the app owner for a version with platform sign-in enabled.')
       );
     if (this.db.accounts[p]) throw new PlatformError('Account is already connected.');
     if (this.pending[p]?.status === 'waiting') throw new PlatformError('A sign-in is already in progress.');
@@ -265,6 +312,7 @@ class PlatformService {
     this.emit();
     try {
       if (p === 'twitch') await this.twitchAuth(job);
+      else if (p === 'kick') await this.kickAuth(job);
       else await this.youtubeAuth(job);
     } catch (e) {
       this.cancelAuth(p);
@@ -313,6 +361,16 @@ class PlatformService {
       if (v.client_id !== c.clientId || !v.user_id || TW_SCOPES.some(s => !v.scopes?.includes(s)))
         throw new PlatformError('Approve the requested Twitch permissions to finish linking.');
       user = { id: v.user_id, name: v.login };
+    } else if (p === 'kick') {
+      const v = await this.raw('https://api.kick.com/public/v1/users', {
+        headers: { Authorization: 'Bearer ' + a.accessToken }
+      });
+      const u = v.data?.[0];
+      if (!u?.user_id) throw new PlatformError('Kick did not return your account.');
+      const granted = String(t.scope || '').split(/\s+/);
+      if (t.scope && KICK_SCOPES.some(x => !granted.includes(x)))
+        throw new PlatformError('Approve the requested Kick permissions to finish linking.');
+      user = { id: String(u.user_id), name: u.name || 'Kick' };
     } else {
       const v = await this.raw('https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true', {
         headers: { Authorization: 'Bearer ' + a.accessToken }
@@ -369,6 +427,97 @@ class PlatformService {
     };
     job.timer = setTimeout(poll, job.interval);
     job.timer.unref?.();
+  }
+  // Kick: authorization code with PKCE, answered at the redirect URL registered in the Kick app.
+  async kickAuth(job) {
+    const c = this.db.clients.kick,
+      redirect = kickRedirect(c.redirect),
+      where = new URL(redirect),
+      state = crypto.randomBytes(32).toString('base64url'),
+      verifier = crypto.randomBytes(48).toString('base64url');
+    const server = http.createServer(async (req, res) => {
+      res.setHeader('Content-Type', 'text/plain');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      const u = new URL(req.url, 'http://localhost');
+      if (
+        req.method !== 'GET' ||
+        u.pathname !== where.pathname ||
+        u.searchParams.get('state') !== state ||
+        job.handled ||
+        this.pending.kick !== job
+      ) {
+        res.writeHead(400).end('Invalid or expired sign-in response.');
+        return;
+      }
+      job.handled = true;
+      if (u.searchParams.has('error')) {
+        res.end('Sign-in was declined. Return to UniversalCollab.');
+        this.authFailed('kick', job, 'Kick sign-in was declined.');
+        return;
+      }
+      const code = u.searchParams.get('code');
+      if (!code) {
+        res.writeHead(400).end('Missing authorization code.');
+        this.authFailed('kick', job, 'Kick sign-in failed.');
+        return;
+      }
+      res.end('You can return to UniversalCollab. This window can be closed.');
+      try {
+        const t = await this.form('https://id.kick.com/oauth/token', {
+          code,
+          client_id: c.clientId,
+          client_secret: c.clientSecret,
+          redirect_uri: redirect,
+          grant_type: 'authorization_code',
+          code_verifier: verifier
+        });
+        await this.storeTokens('kick', t, job);
+      } catch (e) {
+        this.authFailed(
+          'kick',
+          job,
+          e instanceof PlatformError && /permissions|account/.test(e.message)
+            ? e.message
+            : 'Kick sign-in failed. Check the Client ID, Client Secret and that the redirect URL matches your Kick app exactly.'
+        );
+      }
+    });
+    job.server = server;
+    server.requestTimeout = 10000;
+    server.headersTimeout = 10000;
+    await new Promise((resolve, reject) => {
+      server.once('error', e =>
+        reject(
+          new PlatformError(
+            e.code === 'EADDRINUSE'
+              ? 'Port ' +
+                  where.port +
+                  ' is in use by another program. Close it, or register another redirect URL in your Kick app and enter it here.'
+              : 'Could not wait for the Kick sign-in on this PC.'
+          )
+        )
+      );
+      server.listen(
+        Number(where.port) || 80,
+        where.hostname === 'localhost' ? 'localhost' : '127.0.0.1',
+        resolve
+      );
+    });
+    job.timer = setTimeout(() => this.authFailed('kick', job, 'Sign-in expired. Try again.'), 300000);
+    job.timer.unref?.();
+    await this.openExternal(
+      'https://id.kick.com/oauth/authorize?' +
+        qs({
+          client_id: c.clientId,
+          response_type: 'code',
+          redirect_uri: redirect,
+          state,
+          scope: KICK_SCOPES.join(' '),
+          code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'),
+          code_challenge_method: 'S256'
+        })
+    );
   }
   async youtubeAuth(job) {
     const c = this.db.clients.youtube,
@@ -462,7 +611,16 @@ class PlatformService {
     this.messages = this.messages.filter(m => m.platform !== p);
     this.emit();
     try {
-      if (p === 'twitch')
+      if (p === 'kick')
+        await this.raw(
+          'https://id.kick.com/oauth/revoke?' +
+            qs({
+              token: a.refreshToken || a.accessToken,
+              token_hint_type: a.refreshToken ? 'refresh_token' : 'access_token'
+            }),
+          { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, text: true }
+        );
+      else if (p === 'twitch')
         await this.form('https://id.twitch.tv/oauth2/revoke', {
           client_id: this.db.clients[p].clientId,
           token: a.accessToken
@@ -499,6 +657,47 @@ class PlatformService {
       body: { title, game_id: gameId || '0', broadcaster_language: language }
     });
     return this.twitchInfo();
+  }
+  // Kick: the channel's stream title and category.
+  async kickInfo() {
+    this.account('kick');
+    const r = await this.api('kick', 'v1/channels');
+    const c = r.data?.[0];
+    if (!c) throw new PlatformError('Kick channel info is unavailable.');
+    return {
+      title: c.stream_title || '',
+      categoryId: c.category?.id ? String(c.category.id) : '',
+      categoryName: c.category?.name || '',
+      slug: c.slug || '',
+      live: !!c.stream?.is_live
+    };
+  }
+  async kickCategories(query) {
+    const q = str(query, 100).trim();
+    if (!q) return [];
+    let r;
+    try {
+      r = await this.api('kick', 'v1/categories?' + qs({ q }));
+    } catch (e) {
+      // Newer API: categories by name.
+      if (![400, 404, 410].includes(e.status)) throw e;
+      r = await this.api('kick', 'v2/categories?' + qs({ name: q, limit: 20 }));
+    }
+    return (r.data || [])
+      .filter(x => x && x.id != null && x.name)
+      .slice(0, 20)
+      .map(x => ({ id: String(x.id), name: String(x.name) }));
+  }
+  async updateKick(input) {
+    this.account('kick');
+    const title = str(input.title, 140).trim(),
+      categoryId = str(input.categoryId || '', 16);
+    if (!title || !/^\d*$/.test(categoryId)) throw new PlatformError('Check the Kick title and category.');
+    await this.api('kick', 'v1/channels', {
+      method: 'PATCH',
+      body: { stream_title: title, ...(categoryId ? { category_id: Number(categoryId) } : {}) }
+    });
+    return this.kickInfo();
   }
   async broadcasts() {
     const r = await this.api(
@@ -564,6 +763,7 @@ class PlatformService {
   }
   async startChat(p, input = {}) {
     provider(p);
+    if (!CHAT_PLATFORMS.includes(p)) throw new PlatformError('Kick chat runs in Stream Assist.');
     this.account(p);
     this.stopChat(p);
     this.lastError[p] = '';
@@ -760,6 +960,7 @@ class PlatformService {
   }
   async send(p, text) {
     provider(p);
+    if (!CHAT_PLATFORMS.includes(p)) throw new PlatformError('Kick chat runs in Stream Assist.');
     const c = this.chats[p];
     if (!c || c.status !== 'Connected') throw new PlatformError('Start this platform chat before sending.');
     text = str(text, p === 'twitch' ? 500 : 200).trim();
@@ -858,6 +1059,12 @@ class PlatformService {
         return this.categories(input.query);
       case 'twitch-save':
         return this.updateTwitch(input);
+      case 'kick-info':
+        return this.kickInfo();
+      case 'kick-categories':
+        return this.kickCategories(input.query);
+      case 'kick-save':
+        return this.updateKick(input);
       // Stream markers (markers.js): a Twitch stream marker at this moment of the live stream.
       case 'twitch-marker': {
         const a = this.account('twitch');
@@ -937,10 +1144,16 @@ class PlatformService {
   dispose() {
     this.disposed = true;
     clearInterval(this.validationTimer);
-    for (const p of ['twitch', 'youtube']) {
-      this.cancelAuth(p);
-      this.stopChat(p);
-    }
+    for (const p of PLATFORMS) this.cancelAuth(p);
+    for (const p of CHAT_PLATFORMS) this.stopChat(p);
   }
 }
-module.exports = { PlatformService, PlatformError, TW_SCOPES, YT_SCOPE };
+module.exports = {
+  PlatformService,
+  PlatformError,
+  TW_SCOPES,
+  YT_SCOPE,
+  KICK_SCOPES,
+  KICK_REDIRECT,
+  kickRedirect
+};

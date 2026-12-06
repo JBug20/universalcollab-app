@@ -279,13 +279,15 @@
             <div class="connection-buttons">
               <button id="linkTwitch" type="button">Twitch</button
               ><button id="linkYoutube" type="button">YouTube</button
+              ><button id="linkKick" type="button">Kick</button
               ><button data-custom-preset="Kick" type="button">Kick · RTMP</button
               ><button data-custom-preset="Restream" type="button">Restream · RTMP</button
               ><button data-custom-preset="Rumble" type="button">Rumble · RTMP</button
               ><button data-custom-preset="Custom" type="button">＋ Custom</button>
             </div>
             <p class="hint">
-              Twitch and YouTube support account login. Other destinations use a stream URL and key.
+              Twitch, YouTube and Kick support account login (Kick: title and category; its stream key comes
+              from Kick · RTMP). Other destinations use a stream URL and key.
             </p>
             <p aria-live="polite" id="linkFeedback" role="status"></p>
             <div id="connectionDetails"></div>
@@ -662,6 +664,71 @@
             </section>
           </fieldset>
         </section>
+        <section hidden="" id="tab-kick">
+          <h1>Kick</h1>
+          <section class="card">
+            <h2>Account</h2>
+            <p id="kickAccount">Not connected</p>
+            <button id="kickConnect">Connect Kick</button
+            ><button hidden="" id="kickCancel">Cancel sign-in</button
+            ><button id="kickDisconnect">Disconnect account</button>
+            <p class="hint">
+              For the stream title and category. Your Kick stream key is still set with Kick · RTMP.
+            </p>
+            <details>
+              <summary>Application setup · once per device</summary>
+              <p class="hint" id="kickConfigured"></p>
+              <p class="hint">
+                On kick.com: Settings → Developer → Create app. Add the redirect URL below exactly, tick the
+                scopes "Read user information", "Read channel information" and "Write to Channel information",
+                then copy the Client ID and Client Secret here.
+              </p>
+              <form id="kickSetup">
+                <fieldset id="kickSetupFields">
+                  <label
+                    >Client ID<input
+                      autocomplete="off"
+                      id="kickClient"
+                      maxlength="256"
+                      required=""
+                      type="password" /></label
+                  ><label
+                    >Client Secret<input
+                      autocomplete="off"
+                      id="kickSecret"
+                      maxlength="256"
+                      required=""
+                      type="password" /></label
+                  ><label
+                    >Redirect URL<input
+                      autocomplete="off"
+                      id="kickRedirect"
+                      maxlength="200"
+                      value="http://localhost:18754/kick/callback" /></label
+                  ><button>Save application settings</button>
+                </fieldset>
+              </form>
+            </details>
+          </section>
+          <fieldset disabled="" id="kickTools">
+            <section class="card">
+              <h2>Stream information</h2>
+              <button id="kickReload">Load current info</button>
+              <form id="kickCategorySearch">
+                <label>Find category<input id="kickCategoryQuery" maxlength="100" /></label
+                ><button>Search categories</button>
+              </form>
+              <form id="kickInfoForm">
+                <label>Title<input id="kickTitle" maxlength="140" required="" /></label
+                ><label
+                  >Category<select id="kickCategory">
+                    <option value="">Keep category</option>
+                  </select></label
+                ><button disabled="" id="kickSave">Save Kick info</button>
+              </form>
+            </section>
+          </fieldset>
+        </section>
         <section hidden="" id="tab-youtube">
           <h1>YouTube</h1>
           <section class="card">
@@ -937,6 +1004,7 @@
         <div hidden="" id="productionOverrides">
           <label>Twitch title<input id="productionTwitchTitle" maxlength="140" /></label
           ><label>YouTube title<input id="productionYoutubeTitle" maxlength="100" /></label
+          ><label>Kick title<input id="productionKickTitle" maxlength="140" /></label
           ><label
             >YouTube description<textarea
               id="productionYoutubeDescription"
@@ -948,12 +1016,17 @@
         <h3>Stream to</h3>
         <div id="productionDestinations"></div>
         <div class="row">
-          <label>Twitch game search<input id="productionGameQuery" maxlength="100" /></label
+          <label>Game / category search<input id="productionGameQuery" maxlength="100" /></label
           ><button id="productionGameSearch" type="button">Search</button>
         </div>
         <label
           >Twitch game<select id="productionGame">
             <option value="">Keep current game</option>
+          </select></label
+        >
+        <label
+          >Kick category<select id="productionKickCategory">
+            <option value="">Keep current category</option>
           </select></label
         >
         <div class="row">
@@ -994,7 +1067,8 @@
         <button class="primary" id="prepareStream">Create &amp; prepare stream</button
         ><button id="updateStreamMetadata" type="button">Update platform info</button>
         <p class="hint">
-          YouTube broadcasts are created with auto-start. Twitch goes live when video arrives. Custom RTMP
+          YouTube broadcasts are created with auto-start. Twitch goes live when video arrives. Kick's title
+          and category are set when your Kick account is connected (Connections → Kick). Other custom RTMP
           services require their own metadata setup.
         </p>
       </form>

@@ -96,8 +96,11 @@ function getPlatforms() {
     });
     try {
       const c = JSON.parse(fs.readFileSync(path.join(__dirname, 'release-oauth.json'), 'utf8'));
-      for (const p of ['twitch', 'youtube'])
-        if (!platforms.db.clients[p] && c[p]?.clientId) platforms.configure(p, c[p]);
+      // Private builds may also carry a Kick app (clientId, clientSecret, redirect); the repository copy stays blank.
+      for (const p of ['twitch', 'youtube', 'kick'])
+        try {
+          if (!platforms.db.clients[p] && c[p]?.clientId) platforms.configure(p, c[p]);
+        } catch {}
     } catch {}
   }
   return platforms;
@@ -1074,7 +1077,8 @@ app.whenReady().then(() => {
           studio.validate(input.draft);
           if (!/^[a-f0-9-]{36}$/.test(input.draft.id)) throw new PlatformError('Click New stream first.');
           await request('/api/v3/production-clear', {});
-          const production = await studio.prepare(input.draft, report);
+          // Kick's title result stays here; the relay gets only the stream's destinations.
+          const { kick, ...production } = await studio.prepare(input.draft, report);
           const current = servers.load();
           if (current.selectedKey !== server.key)
             throw new PlatformError('Selected server changed. Reconnect and retry.');
@@ -1108,6 +1112,7 @@ app.whenReady().then(() => {
             data: {
               ...studio.snapshot(),
               ready: true,
+              ...(kick ? { kick } : {}),
               destinations: confirmed.destinations,
               broadcastId: input.draft.selected.includes('youtube')
                 ? studio.db.streamDrafts[input.draft.id].broadcastId || ''

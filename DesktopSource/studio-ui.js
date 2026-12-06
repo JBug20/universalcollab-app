@@ -61,7 +61,7 @@
       availability();
     }
   }
-  for (const p of ['twitch', 'youtube']) {
+  for (const p of ['twitch', 'youtube', 'kick']) {
     const section = $('tab-' + p);
     $('connectionDetails').append(section);
     section.hidden = true;
@@ -71,11 +71,16 @@
   // Keep all platform forms/handlers, with settings expanded only when selected.
   for (const [p, id] of [
     ['twitch', 'linkTwitch'],
-    ['youtube', 'linkYoutube']
+    ['youtube', 'linkYoutube'],
+    ['kick', 'linkKick']
   ])
     $(id).onclick = () => {
       if (accountState?.accounts[p]) window.dispatchEvent(new CustomEvent('manage-platform', { detail: p }));
-      else $(p + 'Connect').click();
+      else if (p === 'kick' && !accountState?.configured?.kick) {
+        window.openApplicationConnections?.();
+        $('linkFeedback').textContent =
+          'Kick sign-in needs your own Kick app once: fill in Kick under Application connections, then click Kick again.';
+      } else $(p + 'Connect').click();
     };
   $('connectionDetails').append($('platformNotice')); // login/API notices stay next to connections
   const storage = 'universalcollab-production-draft-v1';
@@ -97,6 +102,8 @@
       sync: $('productionSync').checked,
       twitchTitle: $('productionTwitchTitle').value,
       youtubeTitle: $('productionYoutubeTitle').value,
+      kickTitle: $('productionKickTitle').value,
+      kickCategoryId: $('productionKickCategory').value,
       youtubeDescription: $('productionYoutubeDescription').value,
       selected: [...$('productionDestinations').querySelectorAll('input:checked')].map(x => x.value),
       gameId: $('productionGame').value,
@@ -149,6 +156,7 @@
       draft: {
         ...formData(),
         gameName: $('productionGame').selectedOptions[0]?.textContent || '',
+        kickCategoryName: $('productionKickCategory').selectedOptions[0]?.textContent || '',
         categoryName: $('productionCategory').selectedOptions[0]?.textContent || '',
         id: '',
         readyId: ''
@@ -180,6 +188,7 @@
       ['description', 'productionDescription'],
       ['twitchTitle', 'productionTwitchTitle'],
       ['youtubeTitle', 'productionYoutubeTitle'],
+      ['kickTitle', 'productionKickTitle'],
       ['youtubeDescription', 'productionYoutubeDescription'],
       ['privacy', 'productionPrivacy']
     ])
@@ -190,6 +199,7 @@
     $('productionRecord').checked = !!d.record;
     for (const [id, key, label] of [
       ['productionGame', 'gameId', 'gameName'],
+      ['productionKickCategory', 'kickCategoryId', 'kickCategoryName'],
       ['productionCategory', 'categoryId', 'categoryName']
     ]) {
       const select = $(id);
@@ -445,7 +455,12 @@
         say(
           'Ready — server confirmed: ' +
             result.destinations.map(d => d.name).join(' + ') +
-            '. Click Start Stream when you are ready to go live.'
+            '. Click Start Stream when you are ready to go live.' +
+            (result.kick
+              ? result.kick.ok
+                ? ' Kick title and category set.'
+                : ' Kick title not updated: ' + result.kick.error
+              : '')
         );
         if (result.broadcastId) {
           try {
@@ -466,17 +481,39 @@
       const result = await call('metadata', { ...formData(), id: readyId || draftId });
       say(
         result.results
-          .map(r => (r.platform === 'twitch' ? 'Twitch' : 'YouTube') + ': ' + (r.ok ? 'updated' : r.error))
+          .map(
+            r =>
+              ({ twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick' })[r.platform] +
+              ': ' +
+              (r.ok ? 'updated' : r.error)
+          )
           .join(' · ')
       );
     });
   $('productionGameSearch').onclick = () =>
     act(async () => {
-      const result = await bridge.platform('categories', { query: $('productionGameQuery').value });
-      $('productionGame').replaceChildren(
-        new Option('Keep current game', ''),
-        ...result.map(r => new Option(r.name, r.id))
-      );
+      // One search fills both: the Twitch game and the Kick category (when those accounts are connected).
+      const query = $('productionGameQuery').value;
+      const [twitch, kick] = await Promise.all([
+        accountState?.accounts.twitch ? bridge.platform('categories', { query }) : null,
+        accountState?.accounts.kick ? bridge.platform('kick-categories', { query }).catch(() => []) : null
+      ]);
+      if (twitch)
+        $('productionGame').replaceChildren(
+          new Option('Keep current game', ''),
+          ...twitch.map(r => new Option(r.name, r.id))
+        );
+      if (kick) {
+        $('productionKickCategory').replaceChildren(
+          new Option('Keep current category', ''),
+          ...kick.map(r => new Option(r.name, r.id))
+        );
+        // The same game on Kick, chosen by name when it is there.
+        const name = $('productionGame').selectedOptions[0]?.textContent || twitch?.[0]?.name || '';
+        const same = kick.find(r => r.name.toLowerCase() === name.toLowerCase());
+        if (same) $('productionKickCategory').value = same.id;
+      }
+      if (!twitch && !kick) say('Connect Twitch or Kick to search games.');
     });
   $('productionCategories').onclick = () =>
     act(async () => {
@@ -635,10 +672,12 @@
     accountState = s;
     for (const [p, id] of [
       ['twitch', 'linkTwitch'],
-      ['youtube', 'linkYoutube']
+      ['youtube', 'linkYoutube'],
+      ['kick', 'linkKick']
     ])
       $(id).textContent =
-        (p === 'twitch' ? 'Twitch' : 'YouTube') + (s.accounts[p] ? ' · Connected' : ' · Connect');
+        { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick' }[p] +
+        (s.accounts[p] ? ' · Connected' : p === 'kick' ? ' · Title & category' : ' · Connect');
     choices();
     availability();
   }
@@ -664,6 +703,7 @@
           ['description', 'productionDescription'],
           ['twitchTitle', 'productionTwitchTitle'],
           ['youtubeTitle', 'productionYoutubeTitle'],
+          ['kickTitle', 'productionKickTitle'],
           ['youtubeDescription', 'productionYoutubeDescription']
         ])
           $(id).value = saved[k] || '';

@@ -29,18 +29,19 @@
       inFlight = false;
     }
   }
-  const names = { twitch: 'Twitch', youtube: 'YouTube' };
-  for (const p of ['twitch', 'youtube']) {
+  const names = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick' };
+  for (const p of ['twitch', 'youtube', 'kick']) {
     $(p + 'Setup').onsubmit = e => {
       e.preventDefault();
       act(async () => {
         state = await call('configure', {
           platform: p,
           clientId: $(p + 'Client').value.trim(),
-          clientSecret: p === 'youtube' ? $('youtubeSecret').value.trim() : ''
+          clientSecret: p === 'twitch' ? '' : $(p + 'Secret').value.trim(),
+          ...(p === 'kick' ? { redirect: $('kickRedirect').value.trim() } : {})
         });
         $(p + 'Client').value = '';
-        if (p === 'youtube') $('youtubeSecret').value = '';
+        if (p !== 'twitch') $(p + 'Secret').value = '';
         paint(state);
         notify(names[p] + ' application settings saved on this device.');
       });
@@ -56,6 +57,7 @@
         paint(await call('disconnect', { platform: p }));
         notify(names[p] + ' disconnected. Your relay broadcast is unchanged.');
       });
+    if (p === 'kick') continue; // Kick chat runs in Stream Assist.
     $(p + 'ChatStart').onclick = () =>
       act(async () => {
         paint(
@@ -100,6 +102,37 @@
         language: $('twitchLanguage').value
       });
       notify('Twitch stream information saved.');
+    });
+  };
+  // Kick: stream title and category.
+  $('kickReload').onclick = () => act(loadKick);
+  async function loadKick() {
+    const v = await call('kick-info');
+    $('kickTitle').value = v.title;
+    $('kickCategory').replaceChildren(new Option(v.categoryName || 'No category', v.categoryId || ''));
+    $('kickSave').disabled = false;
+    notify('Kick stream information loaded.');
+  }
+  $('kickCategorySearch').onsubmit = e => {
+    e.preventDefault();
+    act(async () => {
+      const result = await call('kick-categories', { query: $('kickCategoryQuery').value });
+      const current = new Option(
+        $('kickCategory').selectedOptions[0]?.textContent || 'Keep category',
+        $('kickCategory').value
+      );
+      $('kickCategory').replaceChildren(
+        current,
+        ...result.filter(x => x.id !== current.value).map(x => new Option(x.name, x.id))
+      );
+      notify(result.length ? 'Choose a category, then save.' : 'No matching Kick categories.');
+    });
+  };
+  $('kickInfoForm').onsubmit = e => {
+    e.preventDefault();
+    act(async () => {
+      await call('kick-save', { title: $('kickTitle').value, categoryId: $('kickCategory').value });
+      notify('Kick stream information saved.');
     });
   };
   window.selectCreatedBroadcast = id =>
@@ -164,14 +197,14 @@
     state = s;
     window.streamStudio?.accounts(s);
     window.streamCanvas?.chats(s.messages || [], s.chats);
-    for (const p of ['twitch', 'youtube']) {
+    for (const p of ['twitch', 'youtube', 'kick']) {
       const a = s.accounts[p],
         j = s.auth[p],
         c = s.chats[p];
       if (previousAccounts[p] !== a?.id) {
-        if (p === 'twitch') {
-          $('twitchSave').disabled = true;
-          $('twitchTitle').value = '';
+        if (p === 'twitch' || p === 'kick') {
+          $(p + 'Save').disabled = true;
+          $(p + 'Title').value = '';
         } else {
           broadcasts = [];
           $('youtubeBroadcast').replaceChildren(new Option('Choose a broadcast', ''));
@@ -192,6 +225,12 @@
       $(p + 'Cancel').hidden = j?.status !== 'waiting';
       $(p + 'Disconnect').disabled = !a;
       $(p + 'Tools').disabled = !a;
+      if (p === 'kick') {
+        if (s.kickError) $('kickAccount').textContent += ' · ' + s.kickError;
+        if (s.kickRedirect && document.activeElement !== $('kickRedirect'))
+          $('kickRedirect').value = s.kickRedirect;
+        continue;
+      }
       $(p + 'ChatStop').disabled = !c.running;
       $(p + 'ChatStatus').textContent = c.status + (c.error ? ' · ' + c.error : '');
     }

@@ -448,11 +448,17 @@
       'For the app owner: configure registered OAuth clients here. Public releases should bundle the application IDs.'
     )
   );
-  for (const p of ['twitch', 'youtube']) {
+  for (const p of ['twitch', 'youtube', 'kick']) {
     const section = $('tab-' + p);
     section.hidden = true;
     developer.append($(p + 'Setup').closest('details'));
   }
+  // Kick needs its own app (Client ID and Secret) before the first sign-in: Connections → Kick opens this.
+  window.openApplicationConnections = () => {
+    open('applicationConnections');
+    const d = $('kickSetup')?.closest('details');
+    if (d) d.open = true;
+  };
   $('advancedSettings').append(
     btn('Application connections…', 'Application connection setup', () => open('applicationConnections'))
   );
@@ -468,6 +474,16 @@
     row.className = 'account-action';
     row.append(
       make('p', $(p + 'Account').textContent),
+      ...(p === 'kick'
+        ? [
+            btn('Title & category…', 'Edit the Kick stream title and category', () => {
+              $('tab-kick').hidden = false;
+              accountDialog.close();
+              $('kickReload').click();
+              $('tab-kick').scrollIntoView({ block: 'nearest' });
+            })
+          ]
+        : []),
       btn('Disconnect', 'Disconnect ' + p, () => {
         if (confirm('Disconnect this account?')) {
           $(p + 'Disconnect').click();
@@ -482,7 +498,7 @@
   $('connectionsPanel').append(authActions);
   window.addEventListener('platform-state', e => {
     authActions.replaceChildren();
-    for (const p of ['twitch', 'youtube']) {
+    for (const p of ['twitch', 'youtube', 'kick']) {
       const job = e.detail.auth?.[p];
       if (job?.status === 'waiting')
         authActions.append(

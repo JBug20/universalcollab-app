@@ -28,6 +28,8 @@ function target(url, key = '') {
     throw new PlatformError('Enter a valid RTMP/RTMPS URL and stream key.');
   }
 }
+// A Kick destination: the one Connections → Kick · RTMP makes, or a custom connection named Kick.
+const isKick = c => !!c && (c.id === 'kick-oauth' || /^kick\b/i.test(c.name || ''));
 class StudioService {
   constructor(platform) {
     this.p = platform;
@@ -103,6 +105,20 @@ class StudioService {
       throw new PlatformError('Choose YouTube visibility.');
     for (const p of ['twitch', 'youtube'])
       if (input.selected.includes(p)) safeText(this.metadata(input, p).title, p === 'youtube' ? 100 : 140);
+    if (input.kickCategoryId !== undefined && !/^\d{0,16}$/.test(String(input.kickCategoryId)))
+      throw new PlatformError('Choose a Kick category.');
+    if (this.kickSelected(input)) safeText(this.metadata(input, 'kick').title, 140);
+  }
+  // Kick's title and category are set when a Kick destination is chosen and the Kick account is connected.
+  kickSelected(input) {
+    return (
+      !!this.db.accounts?.kick &&
+      input.selected.some(id => isKick(this.db.customConnections.find(c => c.id === id)))
+    );
+  }
+  async updateKick(input) {
+    const meta = this.metadata(input, 'kick');
+    await this.p.updateKick({ title: meta.title, categoryId: String(input.kickCategoryId || '') });
   }
   metadata(input, p) {
     return {
@@ -326,9 +342,23 @@ class StudioService {
         fail(id, e);
       }
     }
+    // Kick: title and category (the stream key is the Kick · RTMP connection). A failure here does not stop the
+    // stream: it is reported, and Update platform info can try again.
+    let kick = null;
+    if (this.kickSelected(input)) {
+      report('kick', 'Setting the Kick title and category…');
+      try {
+        await this.updateKick(input);
+        kick = { ok: true };
+      } catch (e) {
+        kick = { ok: false, error: e instanceof PlatformError ? e.message : 'Kick update failed.' };
+        report('kick', 'Kick title not updated: ' + kick.error);
+      }
+    }
     d.state = 'prepared';
     this.p.save();
     return {
+      ...(kick ? { kick } : {}),
       id: input.id,
       title: input.title,
       record: !!input.record,
@@ -368,7 +398,18 @@ class StudioService {
         });
       }
     }
+    if (this.kickSelected(input))
+      try {
+        await this.updateKick(input);
+        results.push({ platform: 'kick', ok: true });
+      } catch (e) {
+        results.push({
+          platform: 'kick',
+          ok: false,
+          error: e instanceof PlatformError ? e.message : 'Update failed.'
+        });
+      }
     return { results };
   }
 }
-module.exports = { StudioService, target };
+module.exports = { StudioService, target, isKick };

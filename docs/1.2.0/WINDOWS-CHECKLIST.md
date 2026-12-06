@@ -192,6 +192,14 @@ You need:
 - [ ] In a Steam game on the gaming PC: Shift+Tab covers the game on stream before the overlay shows on the capture; Shift+Tab or Esc shows it again. The controller Guide button does the same. Shift+Tab on the desktop or in a browser does nothing. A scene without the cover: the Elgato source is hidden instead.
 - [ ] Close the helper window while the overlay is open: the game is shown again after about 10 s. Uncover now works. Changing the key in UniversalCollab: the helper reconnects and uses the new key.
 
+## 6b5. Kick stream information (Connections → Kick)
+
+- [ ] On kick.com → Settings → Developer: create an app with the redirect URL `http://localhost:18754/kick/callback` and the scopes to read user and channel information and to write channel information.
+- [ ] Connections → Kick opens Application connections: enter the Client ID and Client Secret, save. Click Kick again: Kick's approval page opens in the browser; after approving, Kick shows "Connected" in UniversalCollab.
+- [ ] Kick → Title & category…: Load current info shows the title and category from kick.com; search a category, change the title, Save Kick info: kick.com shows the new title and category.
+- [ ] Create & prepare stream with the Kick · RTMP destination ticked: Kick's title (and the Kick category chosen with the game search) is set together with Twitch and YouTube; "Kick title and category set." Update platform info updates it again. Separate titles (sync off): the Kick title field is used.
+- [ ] Disconnect Kick: Kick is no longer updated; the Kick · RTMP stream key still works.
+
 ## 6c. Go-live announcements (Tools → Go-live announcements)
 
 - [ ] In Discord: Server Settings → Integrations → Webhooks → New Webhook → pick a channel → Copy Webhook URL. Paste it and Save webhook: it says "connected", and the link is not shown again.
