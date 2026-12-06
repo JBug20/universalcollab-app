@@ -66,6 +66,11 @@
       if (d.replay?.supported && !d.replay.enabled)
         add('warn', 'Clip will not work: turn on OBS → Settings → Output → Replay Buffer.');
       else if (d.replay?.enabled) add('ok', 'Clip is ready (OBS replay buffer on).');
+      // OBS plugins that did not load (obs-diagnose.cjs) and the recordings drive's health (drive-health.cjs).
+      for (const p of d.plugins || []) add('warn', p.text);
+      if (d.drive?.level === 'bad' || d.drive?.level === 'warn')
+        add(d.drive.level === 'bad' && f.autoRecord ? 'block' : 'warn', d.drive.text);
+      else if (d.drive?.level === 'ok') add('ok', d.drive.text);
       const rf = d.recordFolder;
       if (rf && !rf.ok)
         add(
@@ -93,6 +98,22 @@
             `Start Recording records the scene "${sr.scene}"${sr.program ? ' and what is on stream' : ''}.`
           );
       }
+    }
+    // Vertical recording (Settings → OBS): Aitum Vertical must be in OBS with a vertical canvas.
+    const vr = f.obs?.readiness?.verticalRecord;
+    if (vr) {
+      const level = f.autoRecord ? 'block' : 'warn';
+      if (!vr.installed)
+        add(
+          level,
+          'No vertical recording will be made: install Aitum Vertical in OBS (Settings → OBS → Vertical recording → Get Aitum Vertical).'
+        );
+      else if (!vr.canvas)
+        add(
+          level,
+          'No vertical recording will be made: in OBS, open the Vertical dock once to set up the vertical canvas.'
+        );
+      else add('ok', 'Start Recording also records vertical (9:16) with Aitum Vertical ' + vr.version + '.');
     }
     if (f.pc) {
       const p = f.pc;
@@ -167,7 +188,11 @@
           try {
             rec = JSON.parse(localStorage.getItem('uc-record-scene') || '{}');
           } catch {}
-          obs.readiness = await bridge.obs('readiness', { recordScene: rec.scene, recordWhat: rec.what });
+          obs.readiness = await bridge.obs('readiness', {
+            recordScene: rec.scene,
+            recordWhat: rec.what,
+            recordVertical: rec.vertical === true
+          });
         } catch (e) {
           obs.error = e?.message || 'no answer';
         }

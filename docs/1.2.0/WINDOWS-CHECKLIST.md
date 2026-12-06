@@ -27,9 +27,11 @@ You need:
   - [ ] "Close my OBS when UniversalCollab closes" closes it with the app.
 - [ ] End your own OBS in Task Manager, then open it by hand. It does **not** ask about Safe Mode if UniversalCollab closed it.
 - [ ] Open OBS by hand and choose **Safe Mode** when asked. Within about 20 seconds the notice line says "OBS is open but not accepting connections…". Reopen OBS normally: it reconnects and says "OBS connected."
+- [ ] Settings → OBS set to **My own OBS installation** while only the included OBS is open: the box says the open OBS is the included one, and **Use the included OBS** switches to it and connects.
+- [ ] Your own OBS open with its WebSocket server turned off (Tools → WebSocket Server Settings): the box says what to tick and which port, and **OBS connection settings** opens Connect OBS.
 - [ ] Close UniversalCollab, then open it again straight away while it's still closing OBS. There's no "Object has been destroyed" error, and the app opens once the old one has finished.
 
-- [ ] **OBS window** (Settings → OBS, included OBS): Open OBS window shows it; Hide OBS window puts it back in the tray. Afterwards OBS's own tray icon → Show / Hide and its minimise button still work, in any order. The window always opens on a screen (also after a monitor was unplugged).
+- [ ] **OBS window** (Settings → OBS, included OBS): Open OBS window shows it; Hide OBS window puts it back in the tray. Afterwards OBS's own tray icon → Show / Hide and its minimise button still work, in any order. The window always opens on a screen (also after a monitor was unplugged). Right after OBS starts in the tray (window never shown yet), the first Open OBS window shows it and it stays open, in front of UniversalCollab. After restarting UniversalCollab while OBS kept running, Open OBS window still works. If it fails, the message ends with a reason in brackets: note it. **Tools → Show OBS window** shows OBS too, for the included OBS and for your own OBS, also when OBS thinks its window is open but it is off every screen (it is moved to the middle of the main screen). **Reset OBS window position** (Settings → OBS, included OBS) restarts OBS and opens its window in the middle of the main screen. Your own OBS, started by UniversalCollab, no longer opens off-screen after a monitor was unplugged. With a second display that is switched off (or a dummy plug / virtual display) and OBS last open on it, Tools → Show OBS window brings OBS to the screen UniversalCollab is on; the message ends with a report in brackets (was=… now=… screen=…). Hide OBS window never leaves the tray saying Hide while nothing is on screen.
 - [ ] **Closing always works:** make a vertical clip and close UniversalCollab while it is being made: the app closes completely (nothing left in Task Manager → Details for StreamRelay.exe after about 20 seconds), and opening it again works. Also try closing it while OBS is not responding: it still closes within about 20 seconds.
 
 ## 3. Streaming
@@ -75,6 +77,13 @@ You need:
 ## 4. Recording, clips and storage
 
 - [ ] Start Recording, then stop: the file is in OBS's recordings folder.
+- [ ] **Recording scene, all tracks:** Settings → OBS → Recording scene → Recording sound → "All OBS audio tracks, kept separate". With sources on different tracks (OBS: Edit → Advanced Audio Properties), Record in UniversalCollab makes an MKV/MP4 whose tracks open separately in an editor (e.g. DaVinci Resolve).
+- [ ] **Vertical recording (Aitum Vertical):** with Aitum Vertical installed and its Vertical dock set up, Settings → OBS → Vertical recording says it is ready; tick "Also record vertical (9:16) when I record". Start Recording (button, Stream Deck, Ctrl+Alt shortcut) also records the vertical canvas into the folder set in the Vertical dock → gear → Recording; Pause, Mark and Stop include it. Without the plugin, Record still records normally and says no vertical recording was made. Check stream readiness lists it.
+- [ ] **Recordings drive health:** Check stream readiness says whether Windows reports a problem with the recordings drive (compare with CrystalDiskInfo). With a drive Windows marks as Warning/Unhealthy, a notice appears a few seconds after OBS connects.
+- [ ] **Out-of-date OBS plugins:** with a plugin made for another OBS version installed, a notice names it a few seconds after OBS connects, and Check stream readiness lists it. OBS's own modules (e.g. QuickSync on an AMD PC) are never listed.
+- [ ] **Recording scene sound "All tracks":** switch Recording sound between "Only sources inside the recording scene" and "All OBS audio tracks" without restarting OBS, record each time: every track has sound (no silent Tracks 2–6). The filter's own settings (format, encoder) are kept.
+- [ ] **Bad drive anywhere:** with the recordings drive unplugged or asleep, ending a stream (report saved to Videos\UniversalCollab instead), making a vertical clip, and choosing a recordings folder each answer within seconds; the app never freezes.
+- [ ] **Recordings drive not answering:** with the recordings folder on a USB drive, unplug it (or let it sleep) and press Record, open Settings → OBS and Check stream readiness: UniversalCollab stays responsive, says the drive is not answering within a few seconds, and closes normally.
 - [ ] **Clip** saves the last 60 seconds; Show file opens it.
 - [ ] **Recordings folder** (Tools → Recordings folder, or Settings → OBS):
   - [ ] Choose folder… picks a folder on another drive. The next recording and the next clip are saved there.
@@ -147,6 +156,41 @@ You need:
   - [ ] Each real event (except chat) pops up on the Alerts overlay.
 - [ ] Starting a new relay broadcast starts a new list.
 - [ ] Optional: add the credits link to the relay layout as a browser source; it shows in the relay picture.
+
+## 6b2. Stream labels (Tools → Stream labels)
+
+- [ ] `Documents\UniversalCollab\Stream Labels` holds one .txt file per label (Open folder shows it).
+- [ ] With Stream Assist running, a follow, sub, cheer, Super Chat, Kicks or Streamlabs tip updates the matching file within a few seconds, and the window shows it.
+- [ ] Add to OBS puts a "Label: …" Text source in the current scene that shows the label; its font and colour can be changed in OBS and it updates live. Pressing Add to OBS again does not make a second source.
+- [ ] An own format (e.g. `Follower: {name}`) and the "None yet" text appear in the file and in OBS.
+- [ ] A new relay broadcast puts the "this stream" counts back to 0; the latest follower etc. stay, also after restarting the app.
+- [ ] Choose folder… moves the files; Add to OBS then uses the new folder.
+
+## 6b3. Live captions (Tools → Live captions, LocalVocal plugin)
+
+- [ ] Without LocalVocal: the window says it is not installed and offers Get LocalVocal.
+- [ ] With LocalVocal installed (restart OBS after installing): choose the mic, English, Fast; Set up captions in OBS adds "UniversalCollab captions" at the bottom of the current scene (large white text, black outline) and the filter on the mic (OBS → mic → Filters).
+- [ ] Tools → Live captions → Captions now shows the words as they appear; muting the mic in OBS says LocalVocal is not listening; Show OBS window shows the captions in the scene.
+- [ ] Captions on: speech appears as text within a second or two; viewers see it on Twitch / YouTube / Kick; it is in recordings and clips. Captions off clears the text.
+- [ ] Look (Tools → Live captions): font, size, text colour, outline and box behind the words change the captions in OBS within a moment; the preview matches; Reset look goes back to white bold Arial with a black outline.
+- [ ] Ctrl+Alt+L (Tools → Keyboard shortcuts on) and the phone remote's Captions action switch captions on and off.
+- [ ] Balanced / Accurate: OBS downloads the model the first time (OBS shows the download), then captions work.
+- [ ] Save a transcript: after a recording, an .srt named like the recording is in the recordings folder.
+- [ ] OBS → Stats with captions on (Fast): no "Encoding overloaded" and no rising missed/skipped frames.
+- [ ] **Translation** (Tools → Live captions → Translation): choose Spanish, Set up captions in OBS: a second line "UniversalCollab captions (translated)" appears above the captions with the Spanish words; English (Whisper) shows English when you speak another language; Off removes the translated line's text. The first time, OBS downloads the translation model (about 500 MB).
+
+## 6b4. Clips library, automatic markers, countdown & BRB, chat overlay
+
+- [ ] **Clips library** (Tools → Clips library): clips from Clip and older OBS "Replay …" clips are listed newest first by day, with vertical copies. Play opens the player; Show opens the folder; Rename (in place) renames the vertical copy too; Delete asks, then the clip is in the Recycle Bin and can be restored; Make vertical makes a copy with the usual layout.
+- [ ] **Automatic markers** (Tools → Automatic markers): while live, a raid, 5+ gifted subs, 500+ bits and a tip of 5+ each add a marker (Twitch marker, recording chapter, report) with a notice; a sudden burst of chat adds "Chat spike"; turning a trigger off stops it; nothing is added when not live or recording.
+- [ ] **Countdown & BRB** (Tools → Countdown & BRB): Add to OBS puts the overlay in the scene; Start countdown shows a smooth countdown; +1 minute adds a minute; at zero OBS switches to the chosen scene and the overlay goes away. Be right back switches to the BRB scene with "away" time; I'm back returns to the previous scene. The BRB action works from the phone remote / Stream Deck.
+- [ ] **Chat overlay** (Tools → Chat overlay): Add to OBS; Twitch and YouTube (UniversalCollab chat) and Kick (Stream Assist) messages appear with their colours, no doubles; Nightbot and !commands are hidden by default; messages fade after the chosen seconds.
+- [ ] **Connection test** (Tools → Connection test): Run the test gives an upload speed close to speed.cloudflare.com's and the relay's answer time; the suggestion keeps about 30% of the upload free. OBS in Simple output mode: Use this bitrate in OBS sets it (OBS → Settings → Output shows the new bitrate); Advanced mode says where to change it. While live, the test asks first.
+- [ ] **Crash recovery**: while streaming and recording with the included OBS, end obs64.exe in Task Manager. UniversalCollab says OBS stopped unexpectedly and restarts it; within about a minute the stream is live again and a new recording file has started ("Back live …"). Close OBS normally while live instead: UniversalCollab says it was closed and does not restart it. With your own OBS: the same, if UniversalCollab knows where OBS is (Settings → OBS → Start OBS with UniversalCollab).
+- [ ] **UniversalCollab crash**: while live, end UniversalCollab in Task Manager and open it again: it says it closed unexpectedly while you were live and whether OBS is still streaming.
+- [ ] **Gaming PC helper** (Tools → Gaming PC helper, 2-PC setup with the Elgato): turn it on (allow UniversalCollab in Windows Firewall on Private networks); the Elgato source is chosen by itself; Add the cover to this scene; Test the cover shows "One moment…" over everything for 3 s. Save the helper, copy the folder to the gaming PC, double-click "Start UniversalCollab game helper": its window says Connected, and the UniversalCollab window shows the gaming PC.
+- [ ] In a Steam game on the gaming PC: Shift+Tab covers the game on stream before the overlay shows on the capture; Shift+Tab or Esc shows it again. The controller Guide button does the same. Shift+Tab on the desktop or in a browser does nothing. A scene without the cover: the Elgato source is hidden instead.
+- [ ] Close the helper window while the overlay is open: the game is shown again after about 10 s. Uncover now works. Changing the key in UniversalCollab: the helper reconnects and uses the new key.
 
 ## 6c. Go-live announcements (Tools → Go-live announcements)
 

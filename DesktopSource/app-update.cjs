@@ -159,6 +159,7 @@ function create({
   currentVersion,
   electronVersion,
   fetch: get = globalThis.fetch,
+  retryDelay = 2500,
   notify = () => {}
 }) {
   const config = readConfig(appDir);
@@ -205,11 +206,33 @@ function create({
     notify(status());
   };
 
+  // GitHub sometimes answers with a server error (500–599) for a moment, e.g. just after a release is published, or
+  // a connection drops: tried up to 3 times, a few seconds apart, before giving up. Other answers (404…) are final.
   async function fetchBytes(url, limit, accept) {
-    const r = await get(url, {
-      headers: { 'User-Agent': 'UniversalCollab', Accept: accept || 'application/octet-stream' },
-      redirect: 'follow'
-    });
+    let r = null,
+      lastError = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) await new Promise(res => setTimeout(res, retryDelay * attempt));
+      try {
+        r = await get(url, {
+          headers: { 'User-Agent': 'UniversalCollab', Accept: accept || 'application/octet-stream' },
+          redirect: 'follow'
+        });
+        lastError = null;
+        if (r.status < 500) break;
+      } catch (e) {
+        lastError = e;
+        r = null;
+      }
+    }
+    if (!r)
+      throw Error(
+        'Could not reach GitHub to download the update' +
+          (lastError?.message ? ' (' + lastError.message + ')' : '') +
+          '. Check your internet connection and try again.'
+      );
+    if (r.status >= 500)
+      throw Error('GitHub is having trouble right now (' + r.status + '). Try again in a few minutes.');
     if (!r.ok) throw Error('Download failed (' + r.status + ').');
     const length = +r.headers?.get?.('content-length');
     if (length > limit) throw Error('The update is too large.');

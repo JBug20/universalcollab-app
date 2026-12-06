@@ -27,6 +27,7 @@ function fakeOBS({ kinds = ['source_record_filter'], kindList = true } = {}) {
               'CreateSourceFilter',
               'SetSourceFilterSettings',
               'SetSourceFilterEnabled',
+              'RemoveSourceFilter',
               ...(kindList ? ['GetSourceFilterKindList'] : [])
             ]
           };
@@ -66,6 +67,9 @@ function fakeOBS({ kinds = ['source_record_filter'], kindList = true } = {}) {
           f.filterSettings = d.overlay ? { ...f.filterSettings, ...d.filterSettings } : d.filterSettings;
           return {};
         }
+        case 'RemoveSourceFilter':
+          filters.delete(d.sourceName);
+          return {};
         case 'SetSourceFilterEnabled':
           filters.get(d.sourceName).filterEnabled = d.filterEnabled;
           return {};
@@ -78,31 +82,36 @@ function fakeOBS({ kinds = ['source_record_filter'], kindList = true } = {}) {
 
 (async () => {
   // What Record records.
-  assert.deepEqual(recording({}), { scene: '', program: true, audio: 1 });
+  assert.deepEqual(recording({}), { scene: '', program: true, audio: 1, vertical: false });
   assert.deepEqual(recording({ recordScene: 'Recording', recordWhat: 'scene' }), {
     scene: 'Recording',
     program: false,
-    audio: 1
+    audio: 1,
+    vertical: false
   });
   assert.deepEqual(recording({ recordScene: 'Recording', recordWhat: 'both' }), {
     scene: 'Recording',
     program: true,
-    audio: 1
+    audio: 1,
+    vertical: false
   });
   assert.deepEqual(
     recording({ recordScene: '', recordWhat: 'scene' }),
-    { scene: '', program: true, audio: 1 },
+    { scene: '', program: true, audio: 1, vertical: false },
     'no scene'
   );
   assert.deepEqual(recording({ recordScene: 'Recording', recordWhat: 'program' }), {
     scene: '',
     program: true,
-    audio: 1
+    audio: 1,
+    vertical: false
   });
   // The recording scene's sound: OBS audio Track 1 (what is streamed) unless chosen otherwise.
   assert.equal(recording({ recordAudio: 3 }).audio, 3);
   assert.equal(recording({ recordAudio: 0 }).audio, 0);
   assert.equal(recording({ recordAudio: 9 }).audio, 1, 'out of range');
+  assert.equal(recording({ recordAudio: -1 }).audio, -1, 'all tracks, separate');
+  assert.equal(recording({ recordAudio: -2 }).audio, 1, 'out of range');
   assert.equal(recording({ recordAudio: '2' }).audio, 1, 'not a number');
 
   // Recording scene only: the filter is made on the scene, records into OBS's recordings folder; OBS's own
@@ -220,6 +229,49 @@ function fakeOBS({ kinds = ['source_record_filter'], kindList = true } = {}) {
     await c.handle('record-stop', { recordScene: 'Recording', recordWhat: 'scene' });
     await c.handle('record-start', { recordScene: 'Recording', recordWhat: 'scene', recordAudio: 0 });
     assert.equal(o.filters.get('Recording').filterSettings.different_audio, false);
+    // All six tracks, each kept separate in the file (Source Record's "All"), started from UniversalCollab.
+    await c.handle('record-stop', { recordScene: 'Recording', recordWhat: 'scene' });
+    await c.handle('record-start', { recordScene: 'Recording', recordWhat: 'scene', recordAudio: -1 });
+    assert.equal(o.filters.get('Recording').filterSettings.different_audio, true);
+    assert.equal(o.filters.get('Recording').filterSettings.audio_track, -1);
+    assert.equal(o.filters.get('Recording').filterSettings.record_mode, 1);
+  }
+
+  // Source Record bug safeguard: for "All tracks" (-1) and "only the scene's sources" (0) the filter is made afresh
+  // before recording (keeping its other settings); a recording filter is never replaced, nor are other choices.
+  {
+    const { rebuildFilter } = require('../DesktopSource/obs-controls.cjs');
+    assert.equal(rebuildFilter({ different_audio: true, audio_track: 1, record_mode: 0 }, -1), true);
+    assert.equal(rebuildFilter({ different_audio: false, record_mode: 0 }, 2), true, 'from "scene only"');
+    assert.equal(rebuildFilter({ different_audio: true, audio_track: 1, record_mode: 0 }, 3), false);
+    assert.equal(
+      rebuildFilter({ different_audio: true, audio_track: -1, record_mode: 1 }, -1),
+      false,
+      'recording now'
+    );
+    const o = fakeOBS();
+    o.filters.set('Recording', {
+      filterKind: 'source_record_filter',
+      filterEnabled: true,
+      filterSettings: { record_mode: 0, different_audio: false, rec_format: 'mkv', encoder: 'jim_nvenc' }
+    });
+    const c = new OBSControls(o.link);
+    await c.handle('record-start', { recordScene: 'Recording', recordWhat: 'scene', recordAudio: -1 });
+    assert.equal(o.calls.filter(([t]) => t === 'RemoveSourceFilter').length, 1);
+    const f = o.filters.get('Recording').filterSettings;
+    assert.deepEqual(
+      [f.audio_track, f.different_audio, f.rec_format, f.encoder, f.record_mode],
+      [-1, true, 'mkv', 'jim_nvenc', 1]
+    );
+    await c.handle('record-stop', { recordScene: 'Recording', recordWhat: 'scene' });
+    await c.handle('record-start', { recordScene: 'Recording', recordWhat: 'scene', recordAudio: 2 });
+    await c.handle('record-stop', { recordScene: 'Recording', recordWhat: 'scene' });
+    await c.handle('record-start', { recordScene: 'Recording', recordWhat: 'scene', recordAudio: 3 });
+    assert.equal(
+      o.calls.filter(([t]) => t === 'RemoveSourceFilter').length,
+      2,
+      'from All to Track 2 once; Track 2 to 3 not'
+    );
   }
 
   // Readiness and the settings info.

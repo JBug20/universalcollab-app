@@ -51,6 +51,7 @@ const relayOwner = require('./relay-owner.cjs'),
 let ownerKeys = null;
 const home = path.join(__dirname, 'portal.html');
 let win, platforms, studio;
+let clipsLibrary = null; // clips-library.cjs
 let obs,
   bundledOBS = null,
   ownOBS = null,
@@ -173,13 +174,50 @@ app.whenReady().then(() => {
   require('./overlays.cjs').start({ app, ipcMain, guard, clipboard, voice: chatVoice });
   // Go-live announcements to Discord (announce.cjs / announce.js).
   require('./announce.cjs').start({ app, ipcMain, guard, safeStorage });
-  // Vertical (9:16) copies of clips (vertical-clips.cjs / vertical-clip-ui.js).
+  // Stream labels (stream-labels.cjs / stream-labels.js): text files for OBS Text sources.
+  require('./stream-labels.cjs').start({
+    app,
+    ipcMain,
+    guard,
+    dialog,
+    shell,
+    getWindow: () => win,
+    obsRequest: () => (obs?.ready ? (type, data) => obs.request(type, data) : null)
+  });
+  // Gaming PC helper (game-pc.cjs / game-pc.js): keeps the Steam overlay off stream on a 2-PC setup by covering the
+  // game in OBS while the overlay is open (game-cover.cjs).
+  require('./game-pc.cjs').start({
+    app,
+    ipcMain,
+    guard,
+    safeStorage,
+    dialog,
+    getWindow: () => win,
+    cover: async (on, s) => {
+      if (!obs?.ready || !obsControls) throw Error('OBS is not connected, so the game could not be covered.');
+      return obsControls.handle('game-cover', { on, hide: s.hide });
+    },
+    notify: event => win && !win.isDestroyed() && win.webContents.send('game-pc-event', event)
+  });
+  // Connection test (connection-test.cjs / connection-test.js): Tools → Connection test.
+  require('./connection-test.cjs').start({ ipcMain, guard });
+  // Clips library (clips-library.cjs / clips-library.js): Tools → Clips library.
+  clipsLibrary = require('./clips-library.cjs').start({
+    app,
+    ipcMain,
+    guard,
+    shell,
+    recordingsFolder: async () =>
+      obs?.ready ? (await obsControls.handle('settings')).record?.recordDirectory || '' : ''
+  });
+  // Vertical (9:16) copies of clips (vertical-clips.cjs / vertical-clip-ui.js): this stream's clips, and clips in
+  // the library.
   require('./vertical-clips.cjs').start({
     ipcMain,
     guard,
     BrowserWindow,
     session,
-    isClip: file => !!obsControls?.clips?.includes(file),
+    isClip: file => !!obsControls?.clips?.includes(file) || !!clipsLibrary?.isLibraryClip(file),
     getWindow: () => win,
     logFile: path.join(app.getPath('userData'), 'vertical-clips.log'),
     addClip: file => obsControls && (obsControls.clips = [file, ...(obsControls.clips || [])].slice(0, 50))
@@ -421,6 +459,7 @@ app.whenReady().then(() => {
             if (win && !win.isDestroyed()) win.webContents.send('obs-event', data);
           });
           obsControls = new (require('./obs-controls.cjs').OBSControls)(obs);
+          obsControls.onClip = file => clipsLibrary?.add(file);
         }
         if (JSON.stringify(input).length > 16384) throw Error('OBS request is too large.');
         const file = path.join(app.getPath('userData'), 'obs-link.bin');
@@ -444,6 +483,15 @@ app.whenReady().then(() => {
         // "With OBS" builds: the included copy of OBS (see bundled-obs.cjs).
         // The screens now, so an off-screen OBS window position is reset before OBS starts (bundled-obs.cjs).
         bundledOBS ||= new (require('./bundled-obs.cjs').BundledOBS)({
+          nearWindow: () => {
+            // UniversalCollab's window handle, so OBS is shown on the screen it is on.
+            const h = win && !win.isDestroyed() ? win.getNativeWindowHandle() : null;
+            return h && h.length >= 8
+              ? Number(h.readBigUInt64LE(0))
+              : h && h.length >= 4
+                ? h.readUInt32LE(0)
+                : 0;
+          },
           displays: () =>
             require('electron')
               .screen.getAllDisplays()
@@ -467,6 +515,7 @@ app.whenReady().then(() => {
           if (!isRunning) return { ok: true, data: { running: false } };
           const data = await require('./obs-diagnose.cjs').diagnose({
             bundledRoot: bundled ? bundledOBS.found?.root || '' : '',
+            includedRoot: bundledOBS?.found?.root || '',
             pid: bundled ? bundledOBS.child?.pid || 0 : 0,
             failure: obs?.lastFailure || '',
             expectedPort: bundled ? bundledOBS.credentials?.port || 0 : read().credentials?.port || 0
@@ -474,6 +523,11 @@ app.whenReady().then(() => {
           return { ok: true, data: { running: true, ...data } };
         }
         // Restart OBS (the included one): close it (forcefully if it does not answer); reconnecting starts it again.
+        if (op === 'bundled-reset-window') {
+          obs.close();
+          const removed = await bundledOBS.resetWindow();
+          return { ok: true, data: { removed, ...bundledOBS.info() } };
+        }
         if (op === 'bundled-restart') {
           obs.close();
           await bundledOBS.stop();
@@ -481,12 +535,67 @@ app.whenReady().then(() => {
           return { ok: true, data: bundledOBS.info() };
         }
         if (op.startsWith('own-obs-')) {
-          ownOBS ||= require('./own-obs.cjs').create({ app, dialog, getWindow: () => win });
+          ownOBS ||= require('./own-obs.cjs').create({
+            app,
+            dialog,
+            getWindow: () => win,
+            displays: () =>
+              require('electron')
+                .screen.getAllDisplays()
+                .map(d => d.bounds)
+          });
           const data = await ownOBS.handle(op, input);
           if (data) return { ok: true, data };
         }
-        if (op === 'bundled-show') return { ok: true, data: { shown: await bundledOBS.show() } };
-        if (op === 'bundled-hide') return { ok: true, data: { hidden: await bundledOBS.hide() } };
+        // Show OBS's window, whichever OBS is in use: the included one, or any OBS running on this PC (your own).
+        if (op === 'obs-window-show') {
+          if (input.bundled && bundledOBS?.running)
+            return { ok: true, data: { shown: await bundledOBS.show(), how: bundledOBS.lastWindow || '' } };
+          const h = win && !win.isDestroyed() ? win.getNativeWindowHandle() : null;
+          const near =
+            h && h.length >= 8 ? Number(h.readBigUInt64LE(0)) : h && h.length >= 4 ? h.readUInt32LE(0) : 0;
+          return { ok: true, data: await require('./bundled-obs.cjs').showAnyOBS({ near }) };
+        }
+        // Crash recovery (obs-ui.js): OBS went away while live or recording. Was it a crash (a crash report, or its
+        // log does not end with OBS shutting down) or closed on purpose? After a crash OBS is started again: the
+        // included OBS, or your own OBS when UniversalCollab knows where it is.
+        if (op === 'obs-recover') {
+          const diag = require('./obs-diagnose.cjs');
+          const bundled = !!input.bundled && !!bundledOBS?.available;
+          if (bundled ? bundledOBS.running : await require('./own-obs.cjs').running())
+            return { ok: true, data: { running: true } };
+          const dir = diag.configDir({ bundledRoot: bundled ? bundledOBS.found?.root || '' : '' });
+          const facts = dir ? diag.readFacts(dir) : { shutDown: false, crashedRecently: false };
+          const crashed = !!facts.crashedRecently || !facts.shutDown;
+          if (!crashed) return { ok: true, data: { running: false, crashed: false } };
+          let restarted = false,
+            why = '';
+          try {
+            if (bundled) {
+              bundledOBS.closedByUser = false;
+              await bundledOBS.start();
+              restarted = true;
+            } else {
+              ownOBS ||= require('./own-obs.cjs').create({
+                app,
+                dialog,
+                getWindow: () => win,
+                displays: () =>
+                  require('electron')
+                    .screen.getAllDisplays()
+                    .map(d => d.bounds)
+              });
+              restarted = !!(await ownOBS.handle('own-obs-launch', {}))?.started;
+            }
+          } catch (e) {
+            why = e.message;
+          }
+          return { ok: true, data: { running: false, crashed: true, restarted, why } };
+        }
+        if (op === 'bundled-show')
+          return { ok: true, data: { shown: await bundledOBS.show(), how: bundledOBS.lastWindow || '' } };
+        if (op === 'bundled-hide')
+          return { ok: true, data: { hidden: await bundledOBS.hide(), how: bundledOBS.lastWindow || '' } };
         if (op === 'bundled-stop') {
           obs.close();
           await bundledOBS.stop();
@@ -557,7 +666,7 @@ app.whenReady().then(() => {
             if (r.canceled || !r.filePaths[0]) return { ok: true, data: { canceled: true } };
             directory = r.filePaths[0];
           }
-          directory = require('./record-folder.cjs').check(directory);
+          directory = await require('./record-folder.cjs').check(directory);
           await obsControls.handle('record-directory', { directory });
           return { ok: true, data: { directory } };
         }
@@ -576,9 +685,29 @@ app.whenReady().then(() => {
         if (op === 'readiness') {
           const data = await obsControls.handle('readiness', input);
           const dir = (await obsControls.handle('settings').catch(() => null))?.record?.recordDirectory;
-          return { ok: true, data: { ...data, recordFolder: require('./record-folder.cjs').status(dir) } };
+          return {
+            ok: true,
+            data: {
+              ...data,
+              recordFolder: await require('./record-folder.cjs').status(dir),
+              ...(await pcChecks(dir))
+            }
+          };
+        }
+        // Checked when OBS connects (obs-ui.js): OBS plugins that did not load, and the recordings drive's health.
+        if (op === 'pc-checks') {
+          const dir = (await obsControls.handle('settings').catch(() => null))?.record?.recordDirectory;
+          return { ok: true, data: await pcChecks(dir) };
         }
         // Settings → OBS → Recording scene → Get Source Record: the plugin's page on obsproject.com.
+        if (op === 'captions-page') {
+          await shell.openExternal(require('./captions.cjs').PAGE);
+          return { ok: true, data: {} };
+        }
+        if (op === 'vertical-page') {
+          await shell.openExternal(require('./obs-controls.cjs').VERTICAL_PAGE);
+          return { ok: true, data: {} };
+        }
         if (op === 'source-record-page') {
           await shell.openExternal(require('./obs-controls.cjs').SOURCE_RECORD_PAGE);
           return { ok: true, data: {} };
@@ -1038,6 +1167,26 @@ app.whenReady().then(() => {
   });
   win.loadFile(home);
 });
+// OBS plugins that did not load (from the running OBS's newest log: the included OBS's or the user's own), and the
+// health of the drive recordings go to (drive-health.cjs). Neither ever takes long or throws.
+let driveHealth = null;
+async function pcChecks(recordDir) {
+  const diag = require('./obs-diagnose.cjs');
+  let plugins = [];
+  try {
+    const dir = diag.configDir({ bundledRoot: bundledOBS?.running ? bundledOBS.found?.root || '' : '' });
+    if (dir) plugins = diag.readFacts(dir).plugins || [];
+  } catch {}
+  driveHealth ||= require('./drive-health.cjs').create();
+  const drive = await Promise.race([
+    driveHealth(recordDir || app.getPath('videos')).catch(() => null),
+    new Promise(r => setTimeout(r, 25000, null))
+  ]);
+  return {
+    plugins: plugins.map(p => ({ ...p, text: diag.pluginText(p) })),
+    drive: drive && { drive: drive.drive, level: drive.level, text: drive.text }
+  };
+}
 // First start of the included OBS: add a Display Capture to the empty default scene so the
 // stream shows something straight away. Runs once (marker file in the OBS config folder).
 async function firstRunScene() {
@@ -1084,7 +1233,15 @@ app.on('before-quit', e => {
   try {
     closeOwn =
       !bundledOBS?.running &&
-      (ownOBS ||= require('./own-obs.cjs').create({ app, dialog, getWindow: () => win })).closeOnQuit;
+      (ownOBS ||= require('./own-obs.cjs').create({
+        app,
+        dialog,
+        getWindow: () => win,
+        displays: () =>
+          require('electron')
+            .screen.getAllDisplays()
+            .map(d => d.bounds)
+      })).closeOnQuit;
   } catch {}
   if (!quitAfterOBS && (bundledOBS?.running || closeOwn)) {
     quitAfterOBS = true;

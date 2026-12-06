@@ -1,158 +1,141 @@
-// Crash recovery: a crashed or frozen display process is reloaded instead of leaving a blank window, and
-// the reasons are written to renderer-problems.log. Runs main.cjs against a fake Electron and a fake clock.
-import { lenientElectron } from './helpers/fake-electron.mjs';
-import vm from 'node:vm';
-import fs from 'node:fs';
-import path from 'node:path';
-import os from 'node:os';
+// Crash recovery (1.2.0): OBS stops while you are live and recording. UniversalCollab asks main.cjs (obs-recover)
+// whether it crashed, which restarts OBS; once OBS is back the stream and the recording start again by themselves.
+// OBS closed on purpose is left alone. A short websocket hiccup with OBS still live changes nothing.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url),
-  root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../DesktopSource'),
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crash-recovery-')),
-  userData = dir + '/client',
-  logFile = userData + '/renderer-problems.log';
-fs.mkdirSync(userData, { recursive: true });
+import { openStudio } from './helpers/studio-page.mjs';
 
-// A fake clock: timers run only when the test advances time.
-let clock = 0,
-  nextTimer = 1;
-const timers = new Map();
-const fakeSetTimeout = (fn, ms) => {
-  const id = nextTimer++;
-  timers.set(id, { fn, at: clock + ms });
-  return id;
-};
-const advance = ms => {
-  const end = clock + ms;
-  for (;;) {
-    const due = [...timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
-    if (!due) break;
-    timers.delete(due[0]);
-    clock = due[1].at;
-    due[1].fn();
-  }
-  clock = end;
-};
-
-let win,
-  ready,
-  destroyed = false,
-  forcedCrashes = 0;
-const loads = [],
-  windowEvents = {},
-  contentsEvents = {};
-const electron = {
-  app: {
-    requestSingleInstanceLock: () => true,
-    setName() {},
-    setPath() {},
-    whenReady: () => ({ then: fn => (ready = fn) }),
-    getPath: () => userData,
-    on() {},
-    quit() {}
-  },
-  BrowserWindow: class {
-    constructor() {
-      win = this;
-      this.webContents = {
-        setWindowOpenHandler() {},
-        on: (event, fn) => (contentsEvents[event] = fn),
-        send() {},
-        forcefullyCrashRenderer: () => forcedCrashes++
+async function scenario(recover) {
+  const { browser, page, errors } = await openStudio();
+  try {
+    await page.evaluate(recover => {
+      window.recoverCalls = 0;
+      window.startCalls = 0;
+      window.recordCalls = 0;
+      const real = window.relayDesktop.obs;
+      window.relayDesktop.obs = async (op, input) => {
+        if (window.obsDown && ['state', 'connect', 'auto-connect'].includes(op)) {
+          if (op === 'state') return { connected: false };
+          throw Error('OBS is not running.');
+        }
+        if (op === 'obs-recover') {
+          window.recoverCalls++;
+          return recover;
+        }
+        if (op === 'start') window.startCalls++;
+        if (op === 'record-start') window.recordCalls++;
+        return real(op, input);
       };
-    }
-    on(event, fn) {
-      windowEvents[event] = fn;
-    }
-    setMenu() {}
-    loadFile(file) {
-      loads.push(file);
-    }
-    isDestroyed() {
-      return destroyed;
-    }
-  },
-  ipcMain: { handle() {}, on() {} },
-  protocol: { registerSchemesAsPrivileged() {}, handle() {} },
-  clipboard: { writeText() {} },
-  safeStorage: {
-    isEncryptionAvailable: () => false,
-    getSelectedStorageBackend: () => 'basic_text'
-  },
-  session: { defaultSession: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} } }
-};
-vm.runInNewContext(fs.readFileSync(root + '/main.cjs', 'utf8'), {
-  require: n =>
-    n === 'electron'
-      ? lenientElectron(electron)
-      : n.startsWith('./')
-        ? require(root + '/' + n.slice(2))
-        : require(n),
-  __dirname: root,
-  process: { platform: 'linux', versions: {}, env: {}, argv: [], on() {} },
-  setInterval: () => 0,
-  clearInterval: () => {},
-  setTimeout: fakeSetTimeout,
-  clearTimeout: id => timers.delete(id),
-  fetch,
-  URL,
-  AbortSignal,
-  Buffer,
-  console
-});
-ready();
-const log = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : ''),
-  gone = (reason, exitCode = 1) => contentsEvents['render-process-gone']({}, { reason, exitCode }),
-  opened = loads.length;
-assert.equal(opened, 1, 'the app page loads once at start');
+      document.getElementById('serverConnect').click();
+    }, recover);
+    await page.waitForFunction(() => connected && window.obsConnected);
+    await page.evaluate(() => {
+      window.obsStreaming = true;
+      window.obsRecording = true;
+    });
+    await page.waitForFunction(
+      () => window.obsOutputs?.stream?.outputActive && window.obsOutputs?.record?.outputActive
+    );
+    // OBS goes away (crash): nothing is live any more.
+    await page.evaluate(() => {
+      window.obsDown = true;
+      window.obsStreaming = false;
+      window.obsRecording = false;
+    });
+    await page.waitForFunction(() => !window.obsConnected);
+    await page.waitForFunction(() => window.recoverCalls > 0, null, { timeout: 15000 });
+    return { browser, page, errors };
+  } catch (e) {
+    await browser.close();
+    throw e;
+  }
+}
 
-// A frozen window that wakes up again is left alone; one that stays frozen is forced to restart.
-windowEvents.unresponsive();
-advance(9999);
-assert.equal(forcedCrashes, 0, 'a hang is given 10 seconds');
-windowEvents.responsive();
-advance(30000);
-assert.equal(forcedCrashes, 0, 'a window that recovers on its own is not restarted');
-windowEvents.unresponsive();
-advance(10000);
-assert.equal(forcedCrashes, 1, 'a window frozen for 10 seconds is restarted');
-assert(log().includes('unresponsive') && log().includes('forcing reload after hang'));
+// ---- Crash: OBS restarted, stream and recording resume ----
+{
+  const { browser, page, errors } = await scenario({
+    running: false,
+    crashed: true,
+    restarted: true,
+    why: ''
+  });
+  try {
+    await page.waitForFunction(() =>
+      /OBS stopped unexpectedly while you were live\. Restarting OBS/.test(notice.textContent)
+    );
+    await page.evaluate(() => (window.obsDown = false));
+    await page.waitForFunction(
+      () =>
+        /Back live: OBS restarted and is streaming and recording \(a new file\) again after \d+ s\./.test(
+          notice.textContent
+        ),
+      null,
+      { timeout: 15000 }
+    );
+    assert.deepEqual(
+      await page.evaluate(() => [
+        window.obsStreaming,
+        window.obsRecording,
+        window.startCalls,
+        window.recordCalls
+      ]),
+      [true, true, 1, 1]
+    );
+    assert.equal(await page.evaluate(() => window.obsCrashRecovery.pending()), null);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+}
 
-// A clean exit and a destroyed window are not reloaded.
-gone('clean-exit', 0);
-destroyed = true;
-gone('oom');
-destroyed = false;
-advance(5000);
-assert.equal(loads.length, opened, 'no reload after a clean exit or on a destroyed window');
+// ---- Closed on purpose: nothing restarts, and reconnecting later does not go live by itself ----
+{
+  const { browser, page, errors } = await scenario({ running: false, crashed: false });
+  try {
+    await page.waitForFunction(() => /OBS was closed while you were live/.test(notice.textContent));
+    await page.evaluate(() => (window.obsDown = false));
+    await page.waitForFunction(() => window.obsConnected);
+    await page.waitForTimeout(1500);
+    assert.deepEqual(await page.evaluate(() => [window.obsStreaming, window.startCalls]), [false, 0]);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+}
 
-// A crash reloads the page after half a second, up to three times.
-gone('crashed', 139);
-assert.equal(loads.length, opened, 'the reload waits half a second');
-advance(500);
-assert.equal(loads.length, opened + 1);
-assert(loads.at(-1).endsWith('portal.html'));
-assert(/gone crashed 139/.test(log()));
-gone('killed');
-advance(500);
-gone('oom');
-advance(500);
-assert.equal(loads.length, opened + 3);
-gone('crashed');
-advance(5000);
-assert.equal(loads.length, opened + 3, 'a fourth crash is not reloaded');
-assert(log().includes('not reloading after 3 recoveries'));
-
-// Failing to load the main page is logged; sub-frames are not.
-const lines = () => log().trim().split('\n').length;
-contentsEvents['did-fail-load']({}, -6, 'ERR_FILE_NOT_FOUND', 'file:///portal.html', false);
-const before = lines();
-contentsEvents['did-fail-load']({}, -6, 'ERR_FILE_NOT_FOUND', 'file:///portal.html', true);
-assert.equal(lines(), before + 1);
-assert(log().includes('load failed -6 ERR_FILE_NOT_FOUND'));
+// ---- Hiccup: the connection drops for a moment, OBS kept streaming: nothing is started twice ----
+{
+  const { browser, page, errors } = await openStudio();
+  try {
+    await page.evaluate(() => {
+      window.startCalls = 0;
+      window.recoverCalls = 0;
+      const real = window.relayDesktop.obs;
+      window.relayDesktop.obs = async (op, input) => {
+        if (window.obsDown && ['state', 'connect', 'auto-connect'].includes(op)) {
+          if (op === 'state') return { connected: false };
+          throw Error('no connection');
+        }
+        if (op === 'obs-recover') window.recoverCalls++;
+        if (op === 'start') window.startCalls++;
+        return real(op, input);
+      };
+      document.getElementById('serverConnect').click();
+    });
+    await page.waitForFunction(() => connected && window.obsConnected);
+    await page.evaluate(() => (window.obsStreaming = true));
+    await page.waitForFunction(() => window.obsOutputs?.stream?.outputActive);
+    await page.evaluate(() => (window.obsDown = true));
+    await page.waitForFunction(() => !window.obsConnected);
+    await page.evaluate(() => (window.obsDown = false));
+    await page.waitForFunction(() => /Reconnected to OBS: it kept going/.test(notice.textContent), null, {
+      timeout: 15000
+    });
+    assert.deepEqual(await page.evaluate(() => [window.startCalls, window.recoverCalls]), [0, 0]);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+}
 console.log(
-  'PASS crash recovery: reload after a crash (up to three), forced restart after a 10 second hang, no reload on clean exit or destroyed window, problems logged.'
+  'PASS crash recovery: OBS crash restarts and resumes stream + recording; closed on purpose left alone; hiccup.'
 );
-// The app code started timers and network checks of its own; the test is over.
-process.exit(process.exitCode ?? 0);

@@ -118,7 +118,41 @@ const assert = require('node:assert/strict'),
         ...opts
       });
 
-    let u = make();
+    // GitHub server errors (500–599) and dropped connections: tried 3 times, then a clear message. 404 is final.
+    {
+      let n = 0;
+      const e1 = await make({
+        fetch: async () => (n++, { ok: false, status: 500, headers: new Map() }),
+        retryDelay: 1
+      }).check();
+      assert.equal(e1.state, 'error');
+      assert.match(e1.error, /GitHub is having trouble right now \(500\)\. Try again in a few minutes\./);
+      assert.equal(n, 3);
+      let m = 0;
+      const e2 = await make({
+        fetch: async () => (m++, { ok: false, status: 404, headers: new Map() }),
+        retryDelay: 1
+      }).check();
+      assert.match(e2.error, /Download failed \(404\)/);
+      assert.equal(m, 1, 'not retried');
+      let k = 0;
+      const e3 = await make({
+        fetch: async () => {
+          k++;
+          throw Error('ECONNRESET');
+        },
+        retryDelay: 1
+      }).check();
+      assert.match(e3.error, /Could not reach GitHub to download the update \(ECONNRESET\)/);
+      assert.equal(k, 3);
+    }
+    // A GitHub hiccup that passes: every download fails twice with 500, then works, and the update installs.
+    const tries = new Map();
+    const flaky = async url => {
+      tries.set(url, (tries.get(url) || 0) + 1);
+      return tries.get(url) <= 2 ? { ok: false, status: 502, headers: new Map() } : fetch(url);
+    };
+    let u = make({ fetch: flaky, retryDelay: 1 });
     assert.equal(u.status().auto, true, 'automatic checks are on by default');
     let s = await u.check();
     assert.equal(s.state, 'ready');

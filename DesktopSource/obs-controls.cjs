@@ -80,8 +80,26 @@ function recording(i) {
   const scene = typeof i?.recordScene === 'string' && i.recordScene.length <= 512 ? i.recordScene : '';
   const what = scene && RECORD_WHAT.includes(i?.recordWhat) ? i.recordWhat : 'program';
   const audio =
-    Number.isInteger(i?.recordAudio) && i.recordAudio >= 0 && i.recordAudio <= 6 ? i.recordAudio : 1;
-  return { scene: what === 'program' ? '' : scene, program: what !== 'scene', audio };
+    // 1–6: that OBS audio track; 0: only the scene's own sources; -1: all six tracks, each kept separate in the file
+    // (Source Record's "All"), for editing.
+    Number.isInteger(i?.recordAudio) && i.recordAudio >= -1 && i.recordAudio <= 6 ? i.recordAudio : 1;
+  return {
+    scene: what === 'program' ? '' : scene,
+    program: what !== 'scene',
+    audio,
+    vertical: i?.recordVertical === true
+  };
+}
+// Vertical (9:16) recording with the Aitum Vertical plugin (obs-vertical-canvas): its own 9:16 canvas and scenes in
+// OBS, recorded at the same time as the normal recording. Controlled through obs-websocket vendor requests.
+const VERTICAL = 'aitum-vertical-canvas';
+const VERTICAL_PAGE = 'https://obsproject.com/forum/resources/aitum-vertical.1715/';
+// Should the recording-scene filter be made afresh (see sceneStart)? Only while it is not recording, and only for the
+// choices Source Record does not switch to or from correctly: "only the scene's sources" (0) and "All tracks" (-1).
+function rebuildFilter(current = {}, audio) {
+  if (Number(current.record_mode) && Number(current.record_mode) !== 0) return false;
+  const now = current.different_audio ? (Number.isInteger(current.audio_track) ? current.audio_track : 1) : 0;
+  return audio <= 0 || now <= 0;
 }
 class OBSControls {
   constructor(link) {
@@ -90,6 +108,71 @@ class OBSControls {
     this.ownVirtualCam = false;
     // The recording scene being recorded: { scene, since }.
     this.sceneRec = null;
+    // The vertical recording UniversalCollab started: { since }.
+    this.verticalRec = null;
+  }
+  // ---- Aitum Vertical ----
+  async vertical(requestType, requestData = {}) {
+    if (this.available && !this.available.has('CallVendorRequest'))
+      throw Error('This OBS cannot control plugins (OBS 28 or newer can).');
+    const r = await this.call('CallVendorRequest', { vendorName: VERTICAL, requestType, requestData });
+    return r?.responseData || {};
+  }
+  // { installed, version, canvas, recording }: installed false when OBS does not have the plugin; canvas false when
+  // the plugin has no vertical canvas yet (its Vertical dock was never set up).
+  async verticalStatus() {
+    let version = '';
+    try {
+      version = (await this.vertical('version')).version || '';
+    } catch {
+      return { installed: false, version: '', canvas: false, recording: false };
+    }
+    const st = await this.vertical('status').catch(() => ({}));
+    return {
+      installed: true,
+      version,
+      canvas: st.success === true,
+      recording: st.recording === true,
+      paused: false
+    };
+  }
+  // Starts the vertical recording with the normal one. Never stops the normal recording: a problem is reported.
+  async verticalStart({ wait = 3000, step = 250 } = {}) {
+    const st = await this.verticalStatus();
+    if (!st.installed)
+      return {
+        active: false,
+        error: 'Aitum Vertical is not installed in OBS, so no vertical recording was made.'
+      };
+    if (!st.canvas)
+      return {
+        active: false,
+        error: 'Aitum Vertical has no vertical canvas yet. In OBS, open its Vertical dock once and set it up.'
+      };
+    if (!st.recording) {
+      await this.vertical('start_recording');
+      const until = Date.now() + wait;
+      let now = st;
+      while (!now.recording && Date.now() < until) {
+        await new Promise(r => setTimeout(r, step));
+        now = await this.verticalStatus();
+      }
+      if (!now.recording)
+        return {
+          active: false,
+          error:
+            'The vertical recording did not start. In OBS: Vertical dock → gear → Recording, check its folder and encoder.'
+        };
+    }
+    this.verticalRec = { since: Date.now() };
+    return { active: true };
+  }
+  async verticalStop() {
+    const was = this.verticalRec;
+    this.verticalRec = null;
+    const st = await this.verticalStatus().catch(() => null);
+    if (st?.recording) await this.vertical('stop_recording');
+    return { stopped: !!(st?.recording || was) };
   }
   async call(type, data = {}) {
     if (this.available && !this.available.has(type))
@@ -202,6 +285,9 @@ class OBSControls {
     // GetLastReplayBufferReplay. Long clips on a busy or slow drive can take a while, so wait up to 30 seconds.
     const found = path => {
       this.clips = [path, ...(this.clips || []).filter(p => p !== path)].slice(0, 50);
+      try {
+        this.onClip?.(path); // the clips library (clips-library.cjs)
+      } catch {}
       return { ...s, saved: true, path };
     };
     for (let i = 0; i < 120; i++) {
@@ -283,6 +369,19 @@ class OBSControls {
         if (e.obsCode === 607) throw Error(SOURCE_RECORD_MISSING);
         throw e;
       }
+    else if (rebuildFilter(f.filterSettings, audio) && this.available.has('RemoveSourceFilter'))
+      // Source Record 0.4.x only rebuilds its sound when a recording starts, and does not switch between "only the
+      // scene's sources" (0) and "All tracks" (-1) correctly: Tracks 2–6 then stay silent (or 0 records every OBS
+      // track) until OBS restarts. A new filter always starts right, so for those two choices it is made afresh,
+      // keeping the filter's other settings (format, encoder, …).
+      await this.call('RemoveSourceFilter', { sourceName: scene, filterName: SCENE_FILTER }).then(() =>
+        this.call('CreateSourceFilter', {
+          sourceName: scene,
+          filterName: SCENE_FILTER,
+          filterKind: SOURCE_RECORD,
+          filterSettings: { ...(f.filterSettings || {}), ...filterSettings }
+        })
+      );
     else
       await this.call('SetSourceFilterSettings', {
         sourceName: scene,
@@ -313,7 +412,12 @@ class OBSControls {
     const program = await this.call('GetRecordStatus');
     const rec = recording(i);
     const scene = await this.sceneStatus(rec.scene || this.sceneRec?.scene || '');
-    if (!scene?.active) return { ...program, programActive: !!program.outputActive, scene };
+    // The vertical recording, when one was started here (asked only then: it is a plugin request).
+    const vertical = this.verticalRec
+      ? { active: (await this.vertical('status').catch(() => null))?.recording === true }
+      : null;
+    if (vertical && !vertical.active) this.verticalRec = null;
+    if (!scene?.active) return { ...program, programActive: !!program.outputActive, scene, vertical };
     // Paused time is not counted (pause() below).
     const r = this.sceneRec || {};
     const pausedMs = (r.pausedMs || 0) + (r.pausedAt ? Date.now() - r.pausedAt : 0);
@@ -323,7 +427,8 @@ class OBSControls {
       outputDuration: program.outputActive ? program.outputDuration : Date.now() - scene.since - pausedMs,
       outputPaused: program.outputActive ? program.outputPaused : !!r.pausedAt,
       programActive: !!program.outputActive,
-      scene
+      scene,
+      vertical
     };
   }
   // Pause or resume whatever is recording: OBS's recording and the recording scene (Source Record's own pause).
@@ -356,11 +461,14 @@ class OBSControls {
         r.pausedAt = 0;
       }
     }
+    if (this.verticalRec)
+      await this.vertical(pausing ? 'pause_recording' : 'unpause_recording').catch(() => {});
     return { ...(await this.recordState(i)), paused: pausing };
   }
   // Start a new file now (OBS's recording and the recording scene), without a gap.
   async split() {
-    const out = { program: false, scene: false };
+    // The vertical recording (Aitum Vertical) has no way to be split from outside: it keeps one file.
+    const out = { program: false, scene: false, vertical: false };
     if ((await this.call('GetRecordStatus')).outputActive) {
       if (!this.available.has('SplitRecordFile'))
         throw Error('This OBS cannot split recordings (OBS 30 or newer can).');
@@ -393,7 +501,12 @@ class OBSControls {
         if (rec.scene) await this.sceneStop(rec.scene).catch(() => {});
         throw e;
       }
-    return this.recordState(i);
+    // Vertical (9:16) as well: only after the normal recording started, and never stopping it if this fails.
+    const vertical = rec.vertical
+      ? await this.verticalStart().catch(e => ({ active: false, error: 'Vertical recording: ' + e.message }))
+      : null;
+    const state = await this.recordState(i);
+    return vertical ? { ...state, vertical } : state;
   }
   // Stops everything that is recording: OBS's recording and the recording scene (also one chosen before).
   async recordStop(i) {
@@ -401,6 +514,7 @@ class OBSControls {
     const errors = [];
     for (const scene of new Set([rec.scene, this.sceneRec?.scene].filter(Boolean)))
       await this.sceneStop(scene).catch(e => errors.push(e));
+    if (rec.vertical || this.verticalRec) await this.verticalStop().catch(e => errors.push(e));
     if ((await this.call('GetRecordStatus')).outputActive) await this.call('StopRecord');
     if (errors.length) throw errors[0];
     return this.recordState(i);
@@ -454,10 +568,12 @@ class OBSControls {
         program: rec.program
       };
     }
+    const verticalRecord = rec.vertical ? await this.verticalStatus().catch(() => null) : null;
     return {
       mode,
       encoder,
       sceneRecord,
+      verticalRecord,
       audioEncoder,
       video,
       streaming: !!stream?.outputActive,
@@ -602,13 +718,79 @@ class OBSControls {
     }
     if (op === 'readiness') return this.readiness(i);
     if (op === 'scene-record-info') return this.sceneRecordInfo(i);
+    // Connection test (connection-test.js): OBS's stream bitrate and size. Only Simple output mode keeps the bitrate
+    // where it can be read and changed from here; in Advanced mode it is in OBS's encoder settings.
+    if (op === 'stream-bitrate') {
+      const param = async (parameterCategory, parameterName) =>
+        (await this.call('GetProfileParameter', { parameterCategory, parameterName }).catch(() => ({})))
+          .parameterValue || '';
+      const mode = (await param('Output', 'Mode')) || 'Simple';
+      const video = await this.call('GetVideoSettings').catch(() => null);
+      const bitrate = /simple/i.test(mode) ? Number(await param('SimpleOutput', 'VBitrate')) || null : null;
+      return {
+        mode: /advanced/i.test(mode) ? 'Advanced' : 'Simple',
+        bitrate,
+        width: video?.outputWidth || 0,
+        height: video?.outputHeight || 0,
+        fps: video?.fpsDenominator ? Math.round((video.fpsNumerator / video.fpsDenominator) * 100) / 100 : 0
+      };
+    }
+    if (op === 'stream-bitrate-set') {
+      const kbps = num(i.bitrate, 500, 20000);
+      if ((await this.call('GetStreamStatus')).outputActive)
+        throw Error('Stop streaming before changing the bitrate.');
+      const { parameterValue: mode } = await this.call('GetProfileParameter', {
+        parameterCategory: 'Output',
+        parameterName: 'Mode'
+      }).catch(() => ({}));
+      if (/advanced/i.test(mode || ''))
+        throw Error(
+          'OBS is in Advanced output mode: change the bitrate in OBS → Settings → Output → Streaming → Bitrate.'
+        );
+      await this.call('SetProfileParameter', {
+        parameterCategory: 'SimpleOutput',
+        parameterName: 'VBitrate',
+        parameterValue: String(Math.round(kbps))
+      });
+      return { bitrate: Math.round(kbps) };
+    }
+    if (op === 'vertical-info') return { ...(await this.verticalStatus()), page: VERTICAL_PAGE };
+    // Game cover (game-cover.cjs): the Steam overlay on a 2-PC setup, told by the gaming PC helper (game-pc.cjs).
+    if (op.startsWith('game-cover')) {
+      this.gameCover ||= new (require('./game-cover.cjs').GameCover)((t, d) => this.call(t, d));
+      if (op === 'game-cover') return this.gameCover.set(!!i.on, typeof i.hide === 'string' ? i.hide : '');
+      if (op === 'game-cover-setup') return this.gameCover.setup(i);
+      if (op === 'game-cover-sources') return this.gameCover.sources();
+      if (op === 'game-cover-state') return { covered: this.gameCover.on, how: this.gameCover.how || '' };
+    }
+    // Live captions (captions.cjs, LocalVocal plugin).
+    if (op.startsWith('captions-')) {
+      this.captions ||= new (require('./captions.cjs').Captions)((t, d) => this.call(t, d));
+      if (op === 'captions-info') return this.captions.info(i);
+      if (op === 'captions-setup') {
+        const dir = this.available.has('GetRecordDirectory')
+          ? (await this.call('GetRecordDirectory').catch(() => ({}))).recordDirectory || ''
+          : '';
+        return this.captions.setup(i, dir);
+      }
+      if (op === 'captions-on') return this.captions.set(true);
+      if (op === 'captions-off') return this.captions.set(false);
+      if (op === 'captions-toggle') return this.captions.toggle();
+      if (op === 'captions-add-scene') return this.captions.addToScene();
+      if (op === 'captions-live') return this.captions.live();
+      if (op === 'captions-style') return this.captions.getStyle();
+      if (op === 'captions-style-set') return this.captions.setStyle(i);
+    }
     if (op === 'replay-status') return this.replayStatus();
     if (op === 'replay-start') return this.replayStart();
     if (op === 'clip') return this.clip();
     // Stream markers: a chapter in the recording (OBS's own needs Hybrid MP4; Source Record adds its own).
     if (op === 'record-chapter') {
       const chapterName = typeof i.name === 'string' ? i.name.slice(0, 100) : '';
-      const out = { program: false, scene: false };
+      const out = { program: false, scene: false, vertical: false };
+      if (this.verticalRec)
+        out.vertical = !!(await this.vertical('add_chapter', { chapter_name: chapterName }).catch(() => null))
+          ?.success;
       if (this.available.has('CreateRecordChapter') && (await this.call('GetRecordStatus')).outputActive)
         try {
           await this.call('CreateRecordChapter', chapterName ? { chapterName } : {});
@@ -754,4 +936,13 @@ class OBSControls {
     throw Error('Unknown OBS control.');
   }
 }
-module.exports = { OBSControls, SCENE_FILTER, SOURCE_RECORD_PAGE, recording, itemTransform };
+module.exports = {
+  rebuildFilter,
+  OBSControls,
+  SCENE_FILTER,
+  SOURCE_RECORD_PAGE,
+  recording,
+  itemTransform,
+  VERTICAL,
+  VERTICAL_PAGE
+};

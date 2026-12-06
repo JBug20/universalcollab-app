@@ -7,12 +7,25 @@
 const fs = require('node:fs'),
   path = require('node:path');
 
-const ACTIONS = ['clip', 'record', 'record-pause', 'marker', 'afk', 'studio-mode', 'transition', 'mute'];
+const ACTIONS = [
+  'clip',
+  'record',
+  'record-pause',
+  'marker',
+  'captions',
+  'brb',
+  'afk',
+  'studio-mode',
+  'transition',
+  'mute'
+];
 const DEFAULTS = {
   clip: 'Ctrl+Alt+C',
   record: 'Ctrl+Alt+R',
   'record-pause': 'Ctrl+Alt+P',
   marker: 'Ctrl+Alt+K',
+  captions: 'Ctrl+Alt+L',
+  brb: '',
   afk: 'Ctrl+Alt+A',
   'studio-mode': '',
   transition: 'Ctrl+Alt+T',

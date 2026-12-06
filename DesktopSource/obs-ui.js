@@ -60,7 +60,7 @@
   // Recording scene (Settings → OBS): what Start Recording records, sent with the calls that read or change the
   // recording, so OBS's recording state includes the recording scene (obs-controls.cjs, Source Record plugin).
   const REC_KEY = 'uc-record-scene';
-  let recScene = { scene: '', what: 'program', audio: 1 };
+  let recScene = { scene: '', what: 'program', audio: 1, vertical: false };
   try {
     recScene = { ...recScene, ...JSON.parse(localStorage.getItem(REC_KEY) || '{}') };
   } catch {}
@@ -70,11 +70,12 @@
   let splitMinutes = Number(localStorage.getItem(SPLIT_KEY)) || 0,
     splitAt = 0,
     splitting = false;
-  const REC_OPS = ['snapshot', 'record-start', 'record-stop', 'scene-record-info'];
+  const REC_OPS = ['snapshot', 'record-start', 'record-stop', 'record-pause', 'scene-record-info'];
   const recInput = () => ({
     recordScene: recScene.scene,
     recordWhat: recScene.what,
-    recordAudio: recScene.audio
+    recordAudio: recScene.audio,
+    recordVertical: recScene.vertical === true
   });
   const call = (op, input = {}) => {
     if (!bridge?.obs) throw Error('OBS controls require the desktop app.');
@@ -187,14 +188,20 @@
       await poll();
       return 'Recording stopped.';
     }
-    await call('record-start');
+    const started = await call('record-start');
     await poll();
     const scene = state?.record?.scene;
+    // Vertical (9:16): said alongside, and a problem with it never stops the normal recording.
+    const v = started?.vertical;
+    const vText = v ? (v.active ? ' Vertical (9:16) recording too.' : ' ' + v.error) : '';
+    if (v && !v.active) note(v.error);
     if (scene?.active)
-      return state.record.programActive
-        ? 'Recording started (also recording "' + scene.scene + '").'
-        : 'Recording "' + scene.scene + '" started.';
-    return 'Recording started.';
+      return (
+        (state.record.programActive
+          ? 'Recording started (also recording "' + scene.scene + '").'
+          : 'Recording "' + scene.scene + '" started.') + vText
+      );
+    return 'Recording started.' + vText;
   }
   // Pause / resume (button, shortcut, Stream Deck): OBS's recording and the recording scene together.
   async function togglePause() {
@@ -332,6 +339,125 @@
     pauseButton.textContent = state?.record?.outputPaused ? 'Resume' : 'Pause';
     pauseButton.setAttribute('aria-pressed', String(!!state?.record?.outputPaused));
   }
+  // When OBS connects: OBS plugins that did not load and a recordings drive Windows reports a problem with, said in
+  // the notice line (each problem once per app start, not again on every reconnect). Check stream readiness lists them too.
+  const pcTold = new Set();
+  async function pcNotice() {
+    // Said a few seconds after connecting, so the usual start-up messages ("Connected.") do not cover it.
+    const [r] = await Promise.all([
+      call('pc-checks').catch(() => null),
+      new Promise(res => setTimeout(res, 4000))
+    ]);
+    if (!r) return;
+    const lines = [
+      ...(r.drive && (r.drive.level === 'bad' || r.drive.level === 'warn') ? [r.drive.text] : []),
+      ...(r.plugins || []).map(p => p.text)
+    ].filter(t => t && !pcTold.has(t));
+    if (!lines.length) return;
+    for (const t of lines) pcTold.add(t);
+    note(
+      lines.length === 1
+        ? lines[0]
+        : lines[0] + ` (and ${lines.length - 1} more: see Tools → Check stream readiness)`
+    );
+  }
+  window.obsPcNotice = pcNotice;
+  // ---- Crash recovery ----
+  // OBS went away while live or recording: if it crashed (main.cjs obs-recover reads its log and crash reports), OBS is
+  // started again, and once it is back the stream (and the recording, in a new file) starts again by itself. OBS
+  // closed on purpose is left closed. Also: if UniversalCollab itself closed unexpectedly while live, that is said
+  // when it starts again (OBS keeps streaming on its own meanwhile).
+  let resume = null; // { stream, record, since }
+  const RESUME_FOR = 5 * 60000;
+  async function lostWhile(st) {
+    const stream = !!st?.stream?.outputActive,
+      record = !!st?.record?.outputActive;
+    if (!stream && !record) return;
+    resume = { stream, record, since: Date.now() };
+    // Give OBS a moment: a short network hiccup reconnects by itself without OBS having stopped.
+    await new Promise(r => setTimeout(r, 3000));
+    if (online || !resume) return;
+    const r = await call('obs-recover', { bundled: useBundled() }).catch(() => null);
+    if (!resume) return;
+    if (r?.running) return note('Lost the connection to OBS while live. Reconnecting…');
+    if (r && !r.crashed) {
+      resume = null;
+      return note(
+        'OBS was closed while you were live. Open OBS and start the stream again when you are ready.'
+      );
+    }
+    note(
+      r?.restarted
+        ? 'OBS stopped unexpectedly while you were live. Restarting OBS: the stream starts again by itself.'
+        : 'OBS stopped unexpectedly while you were live. Open OBS again: UniversalCollab starts the stream again when it reconnects.' +
+            (r?.why ? ' (' + r.why + ')' : '')
+    );
+    retryPaused = false;
+  }
+  async function resumeAfterCrash() {
+    if (!resume) return;
+    const r = resume;
+    resume = null;
+    if (Date.now() - r.since > RESUME_FOR) return;
+    try {
+      await poll(true);
+      const done = [];
+      if (r.stream && !state?.stream?.outputActive) {
+        if (!connected || uncertain) throw Error('Reconnect to the relay, then press Start Stream.');
+        await call('start', { automatic: $('obsMode').value === 'auto' });
+        done.push('streaming');
+      }
+      if (r.record && !state?.record?.outputActive) {
+        await call('record-start');
+        done.push('recording (a new file)');
+      }
+      await poll(true);
+      const gap = Math.round((Date.now() - r.since) / 1000);
+      const text = done.length
+        ? `Back live: OBS restarted and is ${done.join(' and ')} again after ${gap} s.`
+        : 'Reconnected to OBS: it kept going, nothing was lost.';
+      note(text);
+      say(text);
+      try {
+        if (done.length && document.hidden && 'Notification' in window)
+          new Notification('UniversalCollab', { body: text });
+      } catch {}
+    } catch (e) {
+      note('OBS is back, but the stream did not start again: ' + e.message);
+    }
+  }
+  window.obsCrashRecovery = { lostWhile: st => lostWhile(st), pending: () => resume };
+  // UniversalCollab itself: remembered while OBS streams; a clean close forgets it.
+  const LIVE_KEY = 'uc-live-session';
+  setInterval(() => {
+    try {
+      if (state?.stream?.outputActive) localStorage.setItem(LIVE_KEY, String(Date.now()));
+      else if (online) localStorage.removeItem(LIVE_KEY);
+    } catch {}
+  }, 5000);
+  window.addEventListener('beforeunload', () => {
+    try {
+      localStorage.removeItem(LIVE_KEY);
+    } catch {}
+  });
+  {
+    let was = 0;
+    try {
+      was = Number(localStorage.getItem(LIVE_KEY)) || 0;
+    } catch {}
+    if (was && Date.now() - was < 30 * 60000) {
+      const told = () => {
+        note(
+          state?.stream?.outputActive
+            ? 'UniversalCollab closed unexpectedly while you were live. OBS kept streaming, and everything is reconnected.'
+            : 'UniversalCollab closed unexpectedly while you were live. OBS is not streaming now: press Start Stream when you are ready.'
+        );
+        window.removeEventListener('obs-connection', once);
+      };
+      const once = () => online && setTimeout(told, 1500);
+      window.addEventListener('obs-connection', once);
+    }
+  }
   function connection(value) {
     if (!value) {
       window.obsOutputs = null;
@@ -345,6 +471,8 @@
           ? 'OBS: Reconnecting'
           : 'OBS: Disconnected';
     const changed = online !== value;
+    // Crash recovery: what OBS was doing when the connection was lost.
+    if (changed && !value && online) lostWhile(state);
     online = value;
     window.obsConnected = value;
     if (changed) meters = false;
@@ -366,6 +494,8 @@
       if (value) {
         schedulePreview();
         void autoConfigure();
+        void pcNotice();
+        void resumeAfterCrash();
         // However OBS connected (OBS window, automatic reconnect, included OBS), load its video and recording
         // settings so Settings → OBS shows them.
         void settingsOnConnect();
@@ -1035,13 +1165,15 @@
           '"' +
           (what === 'both' ? ' and what is on stream, as two files,' : ' on its own,') +
           ' in the recordings folder, ' +
-          (recScene.audio === 0
-            ? "with only the sound of the sources inside that scene (not OBS's Desktop Audio or Mic/Aux from Settings → Audio)."
-            : recScene.audio === 1
-              ? 'with the same sound as the stream (OBS audio Track 1).'
-              : 'with OBS audio Track ' +
-                recScene.audio +
-                ' (in OBS: Edit → Advanced Audio Properties chooses which sources are on each track).') +
+          (recScene.audio === -1
+            ? 'with all six OBS audio tracks, each kept separate in the file for editing (in OBS: Edit → Advanced Audio Properties chooses which sources are on each track; use MKV or MP4).'
+            : recScene.audio === 0
+              ? "with only the sound of the sources inside that scene (not OBS's Desktop Audio or Mic/Aux from Settings → Audio)."
+              : recScene.audio === 1
+                ? 'with the same sound as the stream (OBS audio Track 1).'
+                : 'with OBS audio Track ' +
+                  recScene.audio +
+                  ' (in OBS: Edit → Advanced Audio Properties chooses which sources are on each track).') +
           ' The stream keeps sending the scene that is live.';
     }
     info.textContent = text;
@@ -1064,6 +1196,50 @@
   };
   $('obsRecordSceneCheck').onclick = () => run(recordSceneInfo);
   $('obsSourceRecordGet').onclick = () => run(async () => void (await call('source-record-page')));
+  // Vertical recording (Aitum Vertical): the setting, and whether OBS has the plugin and a vertical canvas.
+  async function paintVertical() {
+    const info = $('obsRecordVerticalInfo');
+    $('obsRecordVertical').checked = recScene.vertical === true;
+    if (!online) {
+      info.textContent = 'Connect OBS to check for Aitum Vertical.';
+      return;
+    }
+    const v = await call('vertical-info').catch(() => null);
+    let text,
+      bad = false;
+    if (!v) text = 'Could not ask OBS about Aitum Vertical.';
+    else if (!v.installed) {
+      text = 'Aitum Vertical is not installed in OBS. Get it, restart OBS, then set up its Vertical dock.';
+      bad = recScene.vertical;
+    } else if (!v.canvas) {
+      text =
+        'Aitum Vertical ' +
+        v.version +
+        ' is installed. In OBS, open its Vertical dock once to set up the vertical canvas.';
+      bad = recScene.vertical;
+    } else
+      text =
+        'Aitum Vertical ' +
+        v.version +
+        ' is ready.' +
+        (recScene.vertical
+          ? ' Start Recording also records the vertical canvas; Pause and Mark include it. Its folder, format and encoder are set in OBS: Vertical dock → gear → Recording.'
+          : '') +
+        (v.recording ? ' Recording vertical now.' : '');
+    info.textContent = text;
+    info.classList.toggle('bad', !!bad);
+  }
+  $('obsRecordVertical').onchange = () => {
+    recScene.vertical = $('obsRecordVertical').checked;
+    try {
+      localStorage.setItem(REC_KEY, JSON.stringify(recScene));
+    } catch {}
+    void paintVertical();
+  };
+  $('obsVerticalGet').onclick = () => run(async () => void (await call('vertical-page')));
+  $('obsVerticalCheck').onclick = () => void paintVertical();
+  window.addEventListener('obs-connection', () => void paintVertical());
+  void paintVertical();
   $('obsPreviewEnabled').checked = pref.enabled;
   $('obsPreviewRate').value = String(pref.rate);
   $('obsPreviewWidth').value = String(pref.width);
@@ -1371,19 +1547,38 @@
       say(
         r.shown
           ? 'OBS window opened. When finished, choose Hide OBS window (or OBS tray icon → Hide); closing the OBS window closes OBS.'
-          : 'Open OBS from its icon in the system tray (near the clock): right-click → Show.'
+          : showResult({ ...r, shown: false })
       );
     });
     show.id = 'bundledOBSShow';
     const hide = btn('Hide OBS window', async () => {
       const r = await call('bundled-hide');
       say(
-        r.hidden
-          ? 'OBS window hidden; OBS keeps running in the system tray.'
-          : 'Hide OBS from its tray icon: right-click → Hide.'
+        r.hidden && /^minimized/.test(r.how || '')
+          ? 'OBS window minimised. To have it go to the tray instead, in OBS: Settings → General → System Tray → tick "Minimize to system tray when minimized".'
+          : r.hidden
+            ? 'OBS window hidden; OBS keeps running in the system tray.'
+            : 'Hide OBS from its tray icon: right-click → Hide.' + (r.how ? ' (' + r.how + ')' : '')
       );
     });
     hide.id = 'bundledOBSHide';
+    // Last resort when OBS will not appear: restart it with its saved window position removed, then show it.
+    const reset = btn('Reset OBS window position', async () => {
+      if (!confirm('Close the included OBS, reset where its window opens, and start it again?')) return;
+      say('Restarting OBS with its window in the middle of your main screen…');
+      retryPaused = false;
+      await call('bundled-reset-window');
+      connection(false);
+      await connect(false, true);
+      const r = await call('bundled-show').catch(() => null);
+      say(
+        r?.shown
+          ? 'OBS window opened in the middle of your main screen.'
+          : 'OBS restarted. Open it from its tray icon: right-click → Show.'
+      );
+      await paintBundled();
+    });
+    reset.id = 'bundledOBSReset';
     const stop = btn('Close included OBS', async () => {
       retryPaused = true;
       await call('bundled-stop');
@@ -1391,7 +1586,7 @@
       say('Included OBS closed.');
     });
     stop.id = 'bundledOBSStop';
-    box.append(label, info, start, show, hide, stop);
+    box.append(label, info, start, show, hide, reset, stop);
     const intro = $('automaticOBS').querySelector('p');
     $('automaticOBS').insertBefore(box, intro);
     const manual = [
@@ -1408,7 +1603,7 @@
       } catch {}
       const on = useBundled();
       for (const n of manual) if (n) n.hidden = on;
-      start.hidden = show.hidden = hide.hidden = stop.hidden = !on;
+      start.hidden = show.hidden = hide.hidden = reset.hidden = stop.hidden = !on;
       start.disabled = online && bundled.running;
       show.disabled = hide.disabled = stop.disabled = !bundled.running;
       info.hidden = !on;
@@ -1513,6 +1708,35 @@
     stuckShown = false,
     stuckText = '',
     stuckAt = 0;
+  // Tools → Show OBS window (and Show OBS above): the included OBS, or your own OBS, shown on a screen and in front,
+  // also when OBS thinks it is already showing but its window is off every screen.
+  window.showOBSWindow = async () => {
+    const r = await call('obs-window-show', { bundled: useBundled() }).catch(e => ({ error: e.message }));
+    say(showResult(r));
+    return r;
+  };
+  // What Show OBS did, in words, with the window script's report at the end (where the window was, where it is
+  // now, the screen used) so a window that still cannot be seen can be explained from the details.
+  function showResult(r) {
+    const how = r?.how || r?.error || 'no answer';
+    if (/^no-obs/.test(how)) return 'OBS is not running.';
+    if (/cloaked/.test(how))
+      return (
+        'OBS is open on another Windows desktop. Press Windows+Tab, then drag OBS onto this desktop. (' +
+        how +
+        ')'
+      );
+    if (r?.shown)
+      return 'OBS window shown on this screen. If you still cannot see it, press Alt+Tab. (' + how + ')';
+    if (/^no-window/.test(how))
+      return (
+        'OBS is running but has no main window yet. Use Settings → OBS → Reset OBS window position. (' +
+        how +
+        ')'
+      );
+    return 'Could not show OBS. Use Settings → OBS → Reset OBS window position. (' + how + ')';
+  }
+  window.obsShowResult = showResult;
   async function explainStuck() {
     stuckAt = Date.now();
     let d = await call('obs-diagnose', { bundled: useBundled() }).catch(() => null);
@@ -1521,13 +1745,7 @@
     const text = node('p', d.text);
     const row = node('div');
     row.className = 'buttons';
-    if (d.actions?.includes('show'))
-      row.append(
-        btn('Show OBS', async () => {
-          if (!(await call('bundled-show'))?.shown)
-            say('OBS is in the system tray: right-click its icon → Show.');
-        })
-      );
+    if (d.actions?.includes('show')) row.append(btn('Show OBS', () => window.showOBSWindow()));
     if (d.actions?.includes('restart'))
       row.append(
         btn('Restart OBS', async () => {
@@ -1539,6 +1757,18 @@
           stuckBox.hidden = true;
         })
       );
+    if (d.actions?.includes('use-included'))
+      row.append(
+        btn('Use the included OBS', () => {
+          const select = $('obsSource');
+          if (!select) return;
+          select.value = 'bundled';
+          select.onchange?.();
+          stuckBox.hidden = true;
+        })
+      );
+    if (d.actions?.includes('settings'))
+      row.append(btn('OBS connection settings', () => $('manageOBS')?.click()));
     if (d.facts) {
       const copy = node('button', 'Copy details');
       copy.type = 'button';

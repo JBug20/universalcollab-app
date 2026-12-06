@@ -125,10 +125,19 @@
       ['Stream Deck', () => window.openStreamDeckSettings?.()],
       ['Keyboard shortcuts', () => window.openKeyboardShortcuts?.()],
       ['Check stream readiness', () => window.openReadiness?.()],
+      ['Connection test', () => window.openConnectionTest?.()],
+      ['Gaming PC helper (Steam overlay)', () => window.openGamePc?.()],
       ['End credits & alerts', () => window.openEndCredits?.()],
+      ['Countdown & BRB', () => window.openCountdown?.()],
+      ['Chat overlay', () => window.openChatOverlay?.()],
+      ['Clips library', () => window.openClipsLibrary?.()],
+      ['Stream labels', () => window.openStreamLabels?.()],
+      ['Automatic markers', () => window.openAutoMarkers?.()],
+      ['Live captions', () => window.openLiveCaptions?.()],
       ['Go-live announcements', () => window.openAnnouncements?.()],
       ['Stream reports', () => window.openStreamReports?.()],
       ['Edit OBS scene on screen', () => window.openObsSceneEditor?.()],
+      ['Show OBS window', () => window.showOBSWindow?.()],
       ['OBS Connection', settings('obs')],
       [
         'Recordings folder',
@@ -199,7 +208,7 @@
   );
   info(
     'aboutApp',
-    'UniversalCollab · 1.2.0-preview.20',
+    'UniversalCollab · 1.2.0-preview.35',
     'Self-hosted collaboration and streaming workspace. OBS preview is local, without audio, and does not show the final relay composite.'
   );
   const prop = make('dialog');

@@ -122,6 +122,39 @@ try {
   assert.match(await ap.textContent('.alert-card'), /Raid!BigStreamer120 viewers/);
   await ap.waitForFunction(() => !document.querySelector('.alert-card'), null, { timeout: 5000 });
   assert.deepEqual(errors, []);
+
+  // Countdown & BRB overlay: nothing when off, the title and a running clock for a countdown, "away" time on a break.
+  const tu = call({ op: 'status' }).data.urls.timer;
+  assert.match(tu, /^http:\/\/127\.0\.0\.1:\d+\/o\/[A-Za-z0-9_-]+\/timer$/);
+  const timer = await browser.newPage();
+  await timer.goto(tu);
+  await timer.waitForTimeout(400);
+  assert.equal(await timer.locator('#timer').isHidden(), true, 'off: nothing shown');
+  call({
+    op: 'timer',
+    timer: { mode: 'countdown', title: 'Starting soon', endsAt: Date.now() + 125000, doneText: 'Go!' }
+  });
+  await timer.waitForFunction(() => /^2:0\d$/.test(document.getElementById('timerClock').textContent), null, {
+    timeout: 5000
+  });
+  assert.equal(await timer.locator('#timerTitle').textContent(), 'Starting soon');
+  call({
+    op: 'timer',
+    timer: { mode: 'countdown', title: 'Starting soon', endsAt: Date.now() - 10, doneText: 'Go!' }
+  });
+  await timer.waitForFunction(() => document.getElementById('timerMessage').textContent === 'Go!', null, {
+    timeout: 5000
+  });
+  call({
+    op: 'timer',
+    timer: { mode: 'brb', title: 'Be right back', since: Date.now() - 61000, showTime: true }
+  });
+  await timer.waitForFunction(() => /^1:0\d$/.test(document.getElementById('timerClock').textContent), null, {
+    timeout: 5000
+  });
+  call({ op: 'timer', timer: { mode: 'off' } });
+  await timer.waitForFunction(() => document.getElementById('timer').hidden, null, { timeout: 5000 });
+  await timer.close();
   // Reset: the old link stops working.
   call({ op: 'reset-token' });
   assert.equal((await get(credits)).status, 404);

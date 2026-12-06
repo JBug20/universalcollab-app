@@ -144,12 +144,14 @@ export async function openStudio({
       overlays: async input => {
         calls.push({ overlays: input.op, input });
         if (input.op === 'update') (window.overlayUpdates ||= []).push(input);
+        if (input.op === 'timer') (window.timerUpdates ||= []).push(input.timer);
         return {
           ok: true,
           data: {
             urls: {
               credits: 'http://127.0.0.1:18752/o/t/credits',
-              alerts: 'http://127.0.0.1:18752/o/t/alerts'
+              alerts: 'http://127.0.0.1:18752/o/t/alerts',
+              timer: 'http://127.0.0.1:18752/o/t/timer'
             }
           }
         };
@@ -248,6 +250,68 @@ export async function openStudio({
           return { ok: true, data: { report: r.report, path: r.path, file: 'Stream report.txt' } };
         return { ok: true, data: {} };
       },
+      // Gaming PC helper: window.fakeGamePc holds the state.
+      gamePc: async input => {
+        calls.push({ gamePc: input.op });
+        const g = (window.fakeGamePc ||= {
+          enabled: false,
+          port: 18752,
+          paired: false,
+          addresses: ['192.168.1.20'],
+          helpers: [],
+          covered: false,
+          coverError: '',
+          lastChange: 0,
+          error: '',
+          settings: { modifier: 'shift', key: 'Tab', guide: true, hide: '', text: 'One moment…' },
+          keys: ['Tab', 'F1', 'F2'],
+          modifiers: ['none', 'shift', 'ctrl', 'alt']
+        });
+        if (input.op === 'enable') g.enabled = g.paired = true;
+        if (input.op === 'disable') g.enabled = false;
+        if (input.op === 'settings') g.settings = { ...g.settings, ...input.settings };
+        if (input.op === 'uncover') g.covered = false;
+        if (input.op === 'save-helper')
+          return { ok: true, data: { ...g, saved: 'E:\\UniversalCollab game helper' } };
+        return { ok: true, data: { ...g } };
+      },
+      onGamePc: callback => (window.gamePcEvent = callback),
+      // Connection test: tests set window.fakeUpload ({ mbps } or { error }).
+      connectionTest: async input => {
+        calls.push({ connection: input.op });
+        const u = window.fakeUpload || { mbps: 20 };
+        return u.error
+          ? { ok: false, error: u.error }
+          : { ok: true, data: { mbps: u.mbps, bytes: 1, seconds: 8 } };
+      },
+      // Clips library: window.fakeClips holds the clips.
+      clipsLibrary: async input => {
+        calls.push({ clips: input.op, input });
+        window.fakeClips ||= [];
+        const c = window.fakeClips.find(x => x.path === input.path);
+        if (input.op === 'list') return { ok: true, data: { clips: window.fakeClips, folder: 'D:\\Rec' } };
+        if (!c) return { ok: false, error: 'That clip is not in the library. Press Refresh.' };
+        if (input.op === 'rename') {
+          c.name = input.name + '.mp4';
+          c.path = 'D:\\Rec\\' + c.name;
+          return { ok: true, data: { path: c.path } };
+        }
+        if (input.op === 'delete') {
+          window.fakeClips = window.fakeClips.filter(x => x !== c);
+          return { ok: true, data: { removed: true } };
+        }
+        return { ok: true, data: {} };
+      },
+      // Stream labels: the files written are kept in window.labelFiles; Add to OBS is recorded.
+      streamLabels: async input => {
+        calls.push({ labels: input.op, input });
+        if (input.op === 'write') window.labelFiles = { ...(window.labelFiles || {}), ...input.labels };
+        if (input.op === 'add-to-obs') {
+          if (window.labelsOBSFail) return { ok: false, error: window.labelsOBSFail };
+          return { ok: true, data: { source: 'Label: ' + input.id, scene: 'Live', file: 'x.txt' } };
+        }
+        return { ok: true, data: { folder: 'C:\\Users\\me\\Documents\\UniversalCollab\\Stream Labels' } };
+      },
       // Go-live announcements: tests set window.fakeDiscord ({ id }) or window.announceFail (an error text).
       announce: async input => {
         calls.push({ announce: input.op, input });
@@ -264,12 +328,16 @@ export async function openStudio({
         calls.push({ obs: op, input });
         if (op === 'state' || op === 'connect' || op === 'auto-connect')
           return { connected: !window.obsDown };
+        if (op === 'scene-switch') {
+          window.fakeCurrent = input.sceneName;
+          return {};
+        }
         if (op === 'snapshot')
           return {
             connected: true,
             scenes: (window.fakeScenes || ['Main']).map(sceneName => ({ sceneName })),
-            current: 'Main',
-            sceneName: 'Main',
+            current: window.fakeCurrent || 'Main',
+            sceneName: window.fakeCurrent || 'Main',
             items: [],
             inputs: mixer.map(m => ({ inputName: m.inputName })),
             mixer,
@@ -299,6 +367,10 @@ export async function openStudio({
           window.obsVirtualCam = !!input.enabled;
           return { active: !!input.enabled, startedByApp: true };
         }
+        if (op === 'game-cover-sources')
+          return { sources: ['Elgato 4K Pro', 'Webcam'], guess: 'Elgato 4K Pro' };
+        if (op === 'game-cover-setup') return { sceneName: window.fakeCurrent || 'Main', text: input.text };
+        if (op === 'game-cover') return { covered: input.on, how: 'cover' };
         if (op === 'start') {
           window.obsStreaming = true;
           return {};
@@ -307,6 +379,8 @@ export async function openStudio({
           window.obsStreaming = false;
           return {};
         }
+        // Plugin and recordings drive checks (main.cjs pcChecks): tests set window.fakePcChecks.
+        if (op === 'pc-checks') return window.fakePcChecks || { plugins: [], drive: null };
         if (op === 'readiness')
           return (
             window.fakeReadiness || {
@@ -323,8 +397,78 @@ export async function openStudio({
         if (op === 'record-start') {
           window.obsRecording = true;
           window.obsRecordingWhat = input.recordScene ? input.recordWhat || 'program' : 'program';
+          // Vertical recording (Aitum Vertical): tests set window.fakeVertical ({ installed, canvas, error }).
+          if (input.recordVertical) {
+            const v = window.fakeVertical || { installed: true, canvas: true };
+            return {
+              vertical: v.error ? { active: false, error: v.error } : { active: true }
+            };
+          }
           return {};
         }
+        // Live captions (LocalVocal): window.fakeCaptions holds the state; tests set installed: false to remove it.
+        if (op.startsWith('captions-')) {
+          const c = (window.fakeCaptions ||= { installed: true, mic: '', on: false, model: '' });
+          if (op === 'captions-setup') {
+            c.mic = input.mic;
+            c.model = 'Whisper Tiny English (74Mb)';
+            c.setupInput = input;
+          }
+          if (op === 'captions-on' || op === 'captions-off' || op === 'captions-toggle') {
+            if (!c.mic) throw Error('Set up live captions first (Tools → Live captions).');
+            c.on = op === 'captions-toggle' ? !c.on : op === 'captions-on';
+            return { on: c.on, mic: c.mic };
+          }
+          if (op === 'captions-add-scene') return { scene: 'Main', added: true };
+          if (op === 'captions-style')
+            return {
+              font: 'Arial',
+              size: 56,
+              bold: true,
+              color: '#ffffff',
+              outline: true,
+              outlineColor: '#000000',
+              background: false,
+              backgroundColor: '#000000',
+              backgroundOpacity: 60,
+              canBackground: true,
+              ...(c.look || {})
+            };
+          if (op === 'captions-style-set') {
+            c.look = { ...input };
+            delete c.look.serverKey;
+            return { ...c.look, canBackground: true };
+          }
+          if (op === 'captions-live')
+            return {
+              setUp: !!c.mic,
+              on: !!c.on,
+              text: c.text || '',
+              translated: c.translated || '',
+              muted: !!c.muted,
+              mic: c.mic
+            };
+          if (op === 'captions-page') return {};
+          return {
+            installed: c.installed,
+            inputs: ['Mic/Aux', 'Desktop Audio'],
+            suggested: 'Mic/Aux',
+            setUp: !!c.mic,
+            on: c.on,
+            mic: c.mic,
+            model: c.model,
+            textSource: !!c.mic
+          };
+        }
+        if (op === 'vertical-info')
+          return {
+            installed: true,
+            canvas: true,
+            version: '1.6.2',
+            recording: false,
+            page: 'https://obsproject.com/forum/resources/aitum-vertical.1715/',
+            ...(window.fakeVertical || {})
+          };
         // Recording scene (Source Record): tests set window.fakeSourceRecord.
         if (op === 'scene-record-info')
           return {

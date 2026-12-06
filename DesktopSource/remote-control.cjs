@@ -15,6 +15,8 @@ const ACTIONS = new Set([
   'record',
   'record-pause',
   'marker',
+  'captions',
+  'brb',
   'clip',
   'end-relay',
   'afk',

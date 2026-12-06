@@ -7,7 +7,7 @@
       content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; media-src http://127.0.0.1:*; frame-src https: http:; base-uri 'none'; form-action 'none'"
       http-equiv="Content-Security-Policy"
     />
-    <title>UniversalCollab · 1.2.0-preview.20</title>
+    <title>UniversalCollab · 1.2.0-preview.35</title>
     <link href="portal.css" rel="stylesheet" />
     <link href="studio-ui-v2.css" rel="stylesheet" />
     <link href="integrated-assist.css" rel="stylesheet" />
@@ -488,6 +488,7 @@
                 <label
                   >Recording sound<select id="obsRecordAudio">
                     <option value="1">Same as the stream (OBS audio Track 1)</option>
+                    <option value="-1">All OBS audio tracks, kept separate (for editing)</option>
                     <option value="2">OBS audio Track 2</option>
                     <option value="3">OBS audio Track 3</option>
                     <option value="4">OBS audio Track 4</option>
@@ -500,6 +501,23 @@
                 <div class="record-folder-actions">
                   <button id="obsSourceRecordGet" type="button">Get Source Record</button
                   ><button id="obsRecordSceneCheck" type="button">Check again</button>
+                </div>
+              </div>
+              <div class="record-folder" id="obsRecordVerticalBox">
+                <h3>Vertical recording (9:16)</h3>
+                <p class="hint">
+                  Record a vertical version at the same time, for TikTok, Shorts and Reels. Needs the free
+                  Aitum Vertical plugin in OBS; design the vertical layout in its Vertical dock. It is a
+                  second video encode, so use a graphics card encoder (NVENC, AMF or QuickSync) for it.
+                </p>
+                <label class="check-row"
+                  ><input id="obsRecordVertical" type="checkbox" /> Also record vertical (9:16) when I
+                  record</label
+                >
+                <p class="hint" id="obsRecordVerticalInfo" role="status"></p>
+                <div class="record-folder-actions">
+                  <button id="obsVerticalGet" type="button">Get Aitum Vertical</button
+                  ><button id="obsVerticalCheck" type="button">Check again</button>
                 </div>
               </div>
               <div class="record-folder" id="verticalClips">
@@ -587,7 +605,7 @@
       </dialog>
       <div aria-live="polite" id="notice" role="status"></div>
       <footer>
-        UNIVERSALCOLLAB 1.2.0-preview.20
+        UNIVERSALCOLLAB 1.2.0-preview.35
         <span>Credentials hidden by default · Copying puts real values on your clipboard</span>
       </footer>
       <div hidden="" id="platformWorkspace">
@@ -815,7 +833,7 @@
       </div>
       <section class="welcome server-dialog" hidden="" id="welcome">
         <div class="intro">
-          <span class="eyebrow">CONTROL ROOM / 1.2.0-preview.20</span>
+          <span class="eyebrow">CONTROL ROOM / 1.2.0-preview.35</span>
           <h1>Keep your stream<br /><em>in good company.</em></h1>
           <p>
             Your own destination. Shared moments.<br />Collaborate on your terms, even when a connection
@@ -1021,9 +1039,17 @@
     <script src="destination-alerts.js"></script>
     <script src="readiness.js"></script>
     <script src="end-credits.js"></script>
+    <script src="stream-labels.js"></script>
+    <script src="captions.js"></script>
     <script src="announce.js"></script>
     <script src="chat-voice.js"></script>
     <script src="markers.js"></script>
+    <script src="auto-markers.js"></script>
+    <script src="clips-library.js"></script>
+    <script src="countdown.js"></script>
+    <script src="chat-overlay.js"></script>
+    <script src="connection-test.js"></script>
+    <script src="game-pc.js"></script>
     <script src="stream-report.js"></script>
     <script src="vertical-clip-ui.js"></script>
     <script src="obs-editor.js"></script>

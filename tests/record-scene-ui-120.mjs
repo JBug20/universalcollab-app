@@ -36,7 +36,8 @@ try {
   assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('uc-record-scene'))), {
     scene: 'Recording',
     what: 'scene',
-    audio: 1
+    audio: 1,
+    vertical: false
   });
   // Sound: the same as the stream (OBS audio Track 1) unless chosen otherwise.
   assert.equal(await page.locator('#obsRecordAudio').inputValue(), '1');
@@ -44,6 +45,11 @@ try {
   await page.locator('#obsRecordAudio').selectOption('0');
   await page.waitForFunction(() =>
     /only the sound of the sources inside/.test(obsRecordSceneInfo.textContent)
+  );
+  // All tracks, kept separate for editing.
+  await page.locator('#obsRecordAudio').selectOption('-1');
+  await page.waitForFunction(() =>
+    /all six OBS audio tracks, each kept separate in the file/.test(obsRecordSceneInfo.textContent)
   );
   await page.locator('#obsRecordAudio').selectOption('2');
   await page.waitForFunction(() => /OBS audio Track 2/.test(obsRecordSceneInfo.textContent));

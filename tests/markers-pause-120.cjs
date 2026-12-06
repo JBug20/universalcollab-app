@@ -67,7 +67,11 @@ const { OBSControls, SCENE_FILTER } = require('../DesktopSource/obs-controls.cjs
     const c = new OBSControls(o.link);
     await c.init();
     c.sceneRec = { scene: 'Recording', since: Date.now() };
-    assert.deepEqual(await c.handle('record-chapter', { name: 'Marker 1' }), { program: true, scene: true });
+    assert.deepEqual(await c.handle('record-chapter', { name: 'Marker 1' }), {
+      program: true,
+      scene: true,
+      vertical: false
+    });
     assert.deepEqual(o.calls.find(x => x[0] === 'CreateRecordChapter')[1], { chapterName: 'Marker 1' });
     assert.deepEqual(o.calls.find(x => x[0] === 'CallVendorRequest')[1], {
       vendorName: 'source-record',
@@ -77,7 +81,11 @@ const { OBSControls, SCENE_FILTER } = require('../DesktopSource/obs-controls.cjs
     // Not Hybrid MP4: OBS refuses, the marker still counts in the list.
     const o2 = fake({ fail: ['CreateRecordChapter'] });
     const c2 = new OBSControls(o2.link);
-    assert.deepEqual(await c2.handle('record-chapter', { name: 'x' }), { program: false, scene: false });
+    assert.deepEqual(await c2.handle('record-chapter', { name: 'x' }), {
+      program: false,
+      scene: false,
+      vertical: false
+    });
   }
   // Pause / resume both.
   {
@@ -117,7 +125,7 @@ const { OBSControls, SCENE_FILTER } = require('../DesktopSource/obs-controls.cjs
     const c = new OBSControls(o.link);
     await c.init();
     c.sceneRec = { scene: 'Recording', since: Date.now() };
-    assert.deepEqual(await c.handle('record-split', {}), { program: true, scene: true });
+    assert.deepEqual(await c.handle('record-split', {}), { program: true, scene: true, vertical: false });
     assert.equal(o.calls.filter(x => x[0] === 'CallVendorRequest').at(-1)[1].requestType, 'record_split');
     const o2 = fake({ fail: ['SplitRecordFile'] });
     await assert.rejects(new OBSControls(o2.link).handle('record-split', {}), /Automatic File Splitting/);

@@ -20,9 +20,9 @@ try {
       facts: { safeMode: true, logFile: '2026-11-01 10-00-00.txt' }
     };
     bridge.obs = async (op, input = {}) => {
-      if (op === 'obs-diagnose' || op === 'bundled-restart' || op === 'bundled-show') {
+      if (op === 'obs-diagnose' || op === 'bundled-restart' || op === 'obs-window-show') {
         calls.push({ obs: op, input });
-        return op === 'obs-diagnose' ? window.diagnosis : op === 'bundled-show' ? { shown: true } : {};
+        return op === 'obs-diagnose' ? window.diagnosis : op === 'obs-window-show' ? { shown: true } : {};
       }
       if (window.obsBlocked && op === 'state') return { connected: false };
       if (window.obsBlocked && (op === 'connect' || op === 'snapshot'))
@@ -61,7 +61,48 @@ try {
     }
   );
   await page.locator('#obsStuck button', { hasText: 'Show OBS' }).click();
-  await page.waitForFunction(() => window.calls.some(c => c.obs === 'bundled-show'));
+  await page.waitForFunction(() => window.calls.some(c => c.obs === 'obs-window-show'));
+  // Your own OBS, reason unknown: a button to the OBS connection settings.
+  await page.evaluate(() => {
+    window.diagnosis = {
+      running: true,
+      reason: 'unknown',
+      text: 'UniversalCollab cannot reach your OBS on port 4455. In OBS: Tools → WebSocket Server Settings.',
+      actions: ['settings'],
+      facts: {}
+    };
+  });
+  await page.waitForFunction(
+    () => /cannot reach your OBS/.test(document.getElementById('obsStuck').textContent),
+    null,
+    {
+      timeout: 40000
+    }
+  );
+  await page.locator('#obsStuck button', { hasText: 'OBS connection settings' }).click();
+  await page.waitForFunction(() => document.getElementById('obsPairWindow').open);
+  await page.evaluate(() => document.getElementById('obsPairWindow').close());
+  // What Show OBS says: the report is included, and each case has its own advice.
+  const says = how => page.evaluate(r => window.obsShowResult(r), how);
+  assert.match(
+    await says({
+      shown: true,
+      how: 'tray was=3840,0,1280x800 now=320,140,1280x800,moved screen=0,0,1920x1040'
+    }),
+    /^OBS window shown on this screen\..*\(tray was=3840,0,1280x800 now=320,140/
+  );
+  assert.match(
+    await says({
+      shown: false,
+      how: 'already was=0,0,1280x800 now=0,0,1280x800 screen=0,0,1920x1040 cloaked'
+    }),
+    /another Windows desktop/
+  );
+  assert.match(
+    await says({ shown: false, how: 'no-window tray=True' }),
+    /no main window yet\. Use Settings → OBS → Reset OBS window position/
+  );
+  assert.equal(await says({ how: 'no-obs' }), 'OBS is not running.');
   // Connected: cleared.
   await page.evaluate(() => (window.obsBlocked = false));
   await page.waitForFunction(() => window.obsConnected === true, null, { timeout: 15000 });
