@@ -182,6 +182,8 @@ app.whenReady().then(() => {
     getWindow: () => win,
     obsRequest: () => (obs?.ready ? (type, data) => obs.request(type, data) : null)
   });
+  // Connection test (connection-test.cjs / connection-test.js): Tools → Connection test.
+  require('./connection-test.cjs').start({ ipcMain, guard });
   // Clips library (clips-library.cjs / clips-library.js): Tools → Clips library.
   clipsLibrary = require('./clips-library.cjs').start({
     app,
@@ -535,6 +537,42 @@ app.whenReady().then(() => {
           const near =
             h && h.length >= 8 ? Number(h.readBigUInt64LE(0)) : h && h.length >= 4 ? h.readUInt32LE(0) : 0;
           return { ok: true, data: await require('./bundled-obs.cjs').showAnyOBS({ near }) };
+        }
+        // Crash recovery (obs-ui.js): OBS went away while live or recording. Was it a crash (a crash report, or its
+        // log does not end with OBS shutting down) or closed on purpose? After a crash OBS is started again: the
+        // included OBS, or your own OBS when UniversalCollab knows where it is.
+        if (op === 'obs-recover') {
+          const diag = require('./obs-diagnose.cjs');
+          const bundled = !!input.bundled && !!bundledOBS?.available;
+          if (bundled ? bundledOBS.running : await require('./own-obs.cjs').running())
+            return { ok: true, data: { running: true } };
+          const dir = diag.configDir({ bundledRoot: bundled ? bundledOBS.found?.root || '' : '' });
+          const facts = dir ? diag.readFacts(dir) : { shutDown: false, crashedRecently: false };
+          const crashed = !!facts.crashedRecently || !facts.shutDown;
+          if (!crashed) return { ok: true, data: { running: false, crashed: false } };
+          let restarted = false,
+            why = '';
+          try {
+            if (bundled) {
+              bundledOBS.closedByUser = false;
+              await bundledOBS.start();
+              restarted = true;
+            } else {
+              ownOBS ||= require('./own-obs.cjs').create({
+                app,
+                dialog,
+                getWindow: () => win,
+                displays: () =>
+                  require('electron')
+                    .screen.getAllDisplays()
+                    .map(d => d.bounds)
+              });
+              restarted = !!(await ownOBS.handle('own-obs-launch', {}))?.started;
+            }
+          } catch (e) {
+            why = e.message;
+          }
+          return { ok: true, data: { running: false, crashed: true, restarted, why } };
         }
         if (op === 'bundled-show')
           return { ok: true, data: { shown: await bundledOBS.show(), how: bundledOBS.lastWindow || '' } };

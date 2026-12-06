@@ -2295,6 +2295,7 @@ dialog.stream-report {
   border-color: #ffb4a8;
 }
 .captions-now-text {
+  white-space: pre-line;
   margin: 6px 0;
   font-size: 18px;
   font-weight: 600;
@@ -2450,4 +2451,24 @@ dialog.stream-report {
   display: block;
   width: 100%;
   margin-top: 4px;
+}
+/* Connection test (connection-test.js). */
+#connectionTestWindow {
+  width: min(600px, calc(100vw - 32px));
+  max-width: none;
+}
+.connection-result {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.connection-result.ok {
+  border-color: #6fd39a;
+}
+.connection-result.warn {
+  border-color: #ffd76a;
+}
+.connection-result.bad {
+  border-color: #ffb4a8;
 }

@@ -362,6 +362,102 @@
     );
   }
   window.obsPcNotice = pcNotice;
+  // ---- Crash recovery ----
+  // OBS went away while live or recording: if it crashed (main.cjs obs-recover reads its log and crash reports), OBS is
+  // started again, and once it is back the stream (and the recording, in a new file) starts again by itself. OBS
+  // closed on purpose is left closed. Also: if UniversalCollab itself closed unexpectedly while live, that is said
+  // when it starts again (OBS keeps streaming on its own meanwhile).
+  let resume = null; // { stream, record, since }
+  const RESUME_FOR = 5 * 60000;
+  async function lostWhile(st) {
+    const stream = !!st?.stream?.outputActive,
+      record = !!st?.record?.outputActive;
+    if (!stream && !record) return;
+    resume = { stream, record, since: Date.now() };
+    // Give OBS a moment: a short network hiccup reconnects by itself without OBS having stopped.
+    await new Promise(r => setTimeout(r, 3000));
+    if (online || !resume) return;
+    const r = await call('obs-recover', { bundled: useBundled() }).catch(() => null);
+    if (!resume) return;
+    if (r?.running) return note('Lost the connection to OBS while live. Reconnecting…');
+    if (r && !r.crashed) {
+      resume = null;
+      return note(
+        'OBS was closed while you were live. Open OBS and start the stream again when you are ready.'
+      );
+    }
+    note(
+      r?.restarted
+        ? 'OBS stopped unexpectedly while you were live. Restarting OBS: the stream starts again by itself.'
+        : 'OBS stopped unexpectedly while you were live. Open OBS again: UniversalCollab starts the stream again when it reconnects.' +
+            (r?.why ? ' (' + r.why + ')' : '')
+    );
+    retryPaused = false;
+  }
+  async function resumeAfterCrash() {
+    if (!resume) return;
+    const r = resume;
+    resume = null;
+    if (Date.now() - r.since > RESUME_FOR) return;
+    try {
+      await poll(true);
+      const done = [];
+      if (r.stream && !state?.stream?.outputActive) {
+        if (!connected || uncertain) throw Error('Reconnect to the relay, then press Start Stream.');
+        await call('start', { automatic: $('obsMode').value === 'auto' });
+        done.push('streaming');
+      }
+      if (r.record && !state?.record?.outputActive) {
+        await call('record-start');
+        done.push('recording (a new file)');
+      }
+      await poll(true);
+      const gap = Math.round((Date.now() - r.since) / 1000);
+      const text = done.length
+        ? `Back live: OBS restarted and is ${done.join(' and ')} again after ${gap} s.`
+        : 'Reconnected to OBS: it kept going, nothing was lost.';
+      note(text);
+      say(text);
+      try {
+        if (done.length && document.hidden && 'Notification' in window)
+          new Notification('UniversalCollab', { body: text });
+      } catch {}
+    } catch (e) {
+      note('OBS is back, but the stream did not start again: ' + e.message);
+    }
+  }
+  window.obsCrashRecovery = { lostWhile: st => lostWhile(st), pending: () => resume };
+  // UniversalCollab itself: remembered while OBS streams; a clean close forgets it.
+  const LIVE_KEY = 'uc-live-session';
+  setInterval(() => {
+    try {
+      if (state?.stream?.outputActive) localStorage.setItem(LIVE_KEY, String(Date.now()));
+      else if (online) localStorage.removeItem(LIVE_KEY);
+    } catch {}
+  }, 5000);
+  window.addEventListener('beforeunload', () => {
+    try {
+      localStorage.removeItem(LIVE_KEY);
+    } catch {}
+  });
+  {
+    let was = 0;
+    try {
+      was = Number(localStorage.getItem(LIVE_KEY)) || 0;
+    } catch {}
+    if (was && Date.now() - was < 30 * 60000) {
+      const told = () => {
+        note(
+          state?.stream?.outputActive
+            ? 'UniversalCollab closed unexpectedly while you were live. OBS kept streaming, and everything is reconnected.'
+            : 'UniversalCollab closed unexpectedly while you were live. OBS is not streaming now: press Start Stream when you are ready.'
+        );
+        window.removeEventListener('obs-connection', once);
+      };
+      const once = () => online && setTimeout(told, 1500);
+      window.addEventListener('obs-connection', once);
+    }
+  }
   function connection(value) {
     if (!value) {
       window.obsOutputs = null;
@@ -375,6 +471,8 @@
           ? 'OBS: Reconnecting'
           : 'OBS: Disconnected';
     const changed = online !== value;
+    // Crash recovery: what OBS was doing when the connection was lost.
+    if (changed && !value && online) lostWhile(state);
     online = value;
     window.obsConnected = value;
     if (changed) meters = false;
@@ -397,6 +495,7 @@
         schedulePreview();
         void autoConfigure();
         void pcNotice();
+        void resumeAfterCrash();
         // However OBS connected (OBS window, automatic reconnect, included OBS), load its video and recording
         // settings so Settings → OBS shows them.
         void settingsOnConnect();

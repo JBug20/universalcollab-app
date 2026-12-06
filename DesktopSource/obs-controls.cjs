@@ -718,6 +718,42 @@ class OBSControls {
     }
     if (op === 'readiness') return this.readiness(i);
     if (op === 'scene-record-info') return this.sceneRecordInfo(i);
+    // Connection test (connection-test.js): OBS's stream bitrate and size. Only Simple output mode keeps the bitrate
+    // where it can be read and changed from here; in Advanced mode it is in OBS's encoder settings.
+    if (op === 'stream-bitrate') {
+      const param = async (parameterCategory, parameterName) =>
+        (await this.call('GetProfileParameter', { parameterCategory, parameterName }).catch(() => ({})))
+          .parameterValue || '';
+      const mode = (await param('Output', 'Mode')) || 'Simple';
+      const video = await this.call('GetVideoSettings').catch(() => null);
+      const bitrate = /simple/i.test(mode) ? Number(await param('SimpleOutput', 'VBitrate')) || null : null;
+      return {
+        mode: /advanced/i.test(mode) ? 'Advanced' : 'Simple',
+        bitrate,
+        width: video?.outputWidth || 0,
+        height: video?.outputHeight || 0,
+        fps: video?.fpsDenominator ? Math.round((video.fpsNumerator / video.fpsDenominator) * 100) / 100 : 0
+      };
+    }
+    if (op === 'stream-bitrate-set') {
+      const kbps = num(i.bitrate, 500, 20000);
+      if ((await this.call('GetStreamStatus')).outputActive)
+        throw Error('Stop streaming before changing the bitrate.');
+      const { parameterValue: mode } = await this.call('GetProfileParameter', {
+        parameterCategory: 'Output',
+        parameterName: 'Mode'
+      }).catch(() => ({}));
+      if (/advanced/i.test(mode || ''))
+        throw Error(
+          'OBS is in Advanced output mode: change the bitrate in OBS → Settings → Output → Streaming → Bitrate.'
+        );
+      await this.call('SetProfileParameter', {
+        parameterCategory: 'SimpleOutput',
+        parameterName: 'VBitrate',
+        parameterValue: String(Math.round(kbps))
+      });
+      return { bitrate: Math.round(kbps) };
+    }
     if (op === 'vertical-info') return { ...(await this.verticalStatus()), page: VERTICAL_PAGE };
     // Live captions (captions.cjs, LocalVocal plugin).
     if (op.startsWith('captions-')) {

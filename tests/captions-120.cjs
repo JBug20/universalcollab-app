@@ -125,8 +125,27 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
     quality: 'fast',
     mic: 'Mic/Aux',
     transcript: false,
+    translate: 'off',
     model: 'Whisper Tiny English (74Mb)'
   });
+  // Translation: English instead (Whisper, not when you already speak English), or a second line in a language.
+  assert.equal(C.choice({ language: 'es', translate: 'english' }).translate, 'english');
+  assert.equal(C.choice({ language: 'en', translate: 'english' }).translate, 'off');
+  assert.equal(C.choice({ language: 'en', translate: 'fr' }).translate, 'fr');
+  assert.equal(C.choice({ language: 'fr', translate: 'fr' }).translate, 'off', 'not into the same language');
+  assert.equal(C.choice({ translate: 'klingon' }).translate, 'off');
+  let ts = C.filterSettings(C.choice({ language: 'es', translate: 'english' }));
+  assert.deepEqual(
+    [ts.translate, ts.translate_model, ts.translate_target_language, ts.translate_output],
+    [true, 'whisper-based-translation', '__en__', 'none']
+  );
+  ts = C.filterSettings(C.choice({ language: 'en', translate: 'ja' }));
+  assert.deepEqual(
+    [ts.translate, ts.translate_model, ts.translate_target_language, ts.translate_output],
+    [true, C.TRANSLATE_MODEL, '__ja__', C.TRANSLATED]
+  );
+  assert.equal(C.filterSettings(C.choice({})).translate, false);
+  assert.deepEqual(C.placement(1920, 1080, true), { positionX: 960, positionY: 853, alignment: 8 });
   assert.equal(C.choice({ language: 'es', quality: 'accurate' }).model, 'Whisper Small q5 (181Mb)');
   assert.equal(C.choice({ language: 'en', quality: 'balanced' }).model, 'Whisper Base English q5 (57Mb)');
   // Transcript: an .srt next to the recordings, renamed to match each recording, only while recording.
@@ -194,6 +213,7 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
     setUp: true,
     on: true,
     text: 'hola a todos',
+    translated: '',
     muted: false,
     mic: 'Elgato 4K Pro'
   });
@@ -226,6 +246,33 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
   assert.equal(l.calls.find(([t]) => t === 'CreateInput')[1].inputKind, 'text_ft2_source_v2');
   assert.equal(l.texts[C.TEXT].word_wrap, true);
 
+  // A second line in French: its own text source just above the captions, cleared when off, styled with them.
+  {
+    const o = fakeOBS();
+    const c = new OBSControls(o.link);
+    await c.handle('captions-setup', { mic: 'Mic/Aux', language: 'en', translate: 'fr' });
+    assert(o.texts[C.TRANSLATED], 'translated text source made');
+    const tf2 = o.calls
+      .filter(([t]) => t === 'SetSceneItemTransform')
+      .map(([, d]) => d.sceneItemTransform.positionY);
+    assert.deepEqual(tf2, [1015, 853], 'captions at the bottom, the translation just above');
+    assert.equal(o.filters.get('Mic/Aux').filterSettings.translate_output, C.TRANSLATED);
+    await c.handle('captions-on', {});
+    o.texts[C.TRANSLATED].text = 'bonjour le chat';
+    o.texts[C.TEXT].text = 'hello chat';
+    const lv = await c.handle('captions-live', {});
+    assert.deepEqual([lv.text, lv.translated], ['hello chat', 'bonjour le chat']);
+    await c.handle('captions-off', {});
+    assert.deepEqual([o.texts[C.TEXT].text, o.texts[C.TRANSLATED].text], ['', '']);
+    await c.handle('captions-style-set', { color: '#00ffff' });
+    assert.equal(o.texts[C.TRANSLATED].color, 0xffff00, 'the translated line has the same look');
+    o.setProgram('Chatting');
+    await c.handle('captions-add-scene', {});
+    assert.deepEqual(
+      o.scenes.Chatting.map(x => x.sourceName),
+      [C.TEXT, C.TRANSLATED]
+    );
+  }
   // Look: checked choices, OBS colours (Windows 0xBBGGRR, FreeType 0xAABBGGRR), applied to the text source.
   assert.deepEqual(C.style({ font: 'Wingdings', size: 999, color: 'red', backgroundOpacity: -5 }), {
     ...C.STYLE_DEFAULT,

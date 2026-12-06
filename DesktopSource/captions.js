@@ -258,6 +258,15 @@
     mic.id = 'captionsMic';
     const language = select('captionsLanguage', LANGS);
     const quality = select('captionsQuality', QUALITY);
+    // Translation: English instead (Whisper), or a second line in another language (M2M-100, downloaded once).
+    const translate = select('captionsTranslate', [
+      ['off', 'Off'],
+      ['english', 'English instead of my language (no download)'],
+      ...LANGS.filter(([v]) => v !== 'auto').map(([v, t]) => [
+        v,
+        'Also show a line in ' + t + ' (about 500 MB download once)'
+      ])
+    ]);
     const transcript = el('input');
     transcript.type = 'checkbox';
     transcript.id = 'captionsTranscript';
@@ -308,6 +317,7 @@
       field('Microphone', mic),
       field('Language you speak', language),
       field('Speed and accuracy', quality),
+      field('Translation', translate),
       transcriptLabel,
       el(
         'p',
@@ -324,6 +334,7 @@
     function paint() {
       const i = info;
       language.value = prefs.language;
+      translate.value = prefs.translate || 'off';
       quality.value = prefs.quality;
       transcript.checked = !!prefs.transcript;
       const names = i?.inputs || [];
@@ -386,6 +397,7 @@
         ...prefs,
         mic: mic.value,
         language: language.value,
+        translate: translate.value,
         quality: quality.value,
         transcript: transcript.checked
       };
@@ -401,7 +413,10 @@
           'Captions are set up on "' +
           c.mic +
           '", with the caption text at the bottom of your current scene. Press Captions on to start.' +
-          (c.quality !== 'fast' ? ' OBS downloads the speech model the first time.' : '')
+          (c.quality !== 'fast' ? ' OBS downloads the speech model the first time.' : '') +
+          (c.translate && c.translate !== 'off' && c.translate !== 'english'
+            ? ' The translation model (about 500 MB) is downloaded by OBS the first time; the translated line appears just above the captions.'
+            : '')
         );
       });
     }
@@ -415,7 +430,8 @@
         ? 'Captions added to the scene "' + r.scene + '".'
         : 'The scene "' + r.scene + '" already has the captions.';
     }
-    for (const input of [mic, language, quality, transcript]) input.addEventListener('change', choices);
+    for (const input of [mic, language, quality, translate, transcript])
+      input.addEventListener('change', choices);
 
     // ---- Captions now ----
     let onSince = 0,
@@ -435,7 +451,7 @@
       onSince ||= now;
       if (l.text && l.text !== lastText) lastWords = now;
       lastText = l.text;
-      nowText.textContent = l.text || '…';
+      nowText.textContent = (l.text || '…') + (l.translated ? '\n' + l.translated : '');
       let hint = '',
         bad = false;
       if (l.muted) {

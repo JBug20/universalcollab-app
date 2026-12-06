@@ -28,16 +28,21 @@ try {
   await page.locator('#captionsLanguage').selectOption('es');
   await page.locator('#captionsQuality').selectOption('balanced');
   await page.locator('#captionsTranscript').check();
+  await page.locator('#captionsTranslate').selectOption('fr');
   await page.locator('#captionsSetup').click();
   await page.waitForFunction(() => /Captions are set up on "Mic\/Aux"/.test(captionsStatus.textContent));
   assert.match(
     await page.locator('#captionsStatus').textContent(),
     /OBS downloads the speech model the first time/
   );
+  assert.match(
+    await page.locator('#captionsStatus').textContent(),
+    /translated line appears just above the captions/
+  );
   const setup = await page.evaluate(() => window.fakeCaptions.setupInput);
   assert.deepEqual(
-    [setup.mic, setup.language, setup.quality, setup.transcript],
-    ['Mic/Aux', 'es', 'balanced', true]
+    [setup.mic, setup.language, setup.quality, setup.transcript, setup.translate],
+    ['Mic/Aux', 'es', 'balanced', true, 'fr']
   );
   await page.waitForFunction(() => /Captions are off, from "Mic\/Aux"/.test(captionsState.textContent));
   // On and off.
@@ -49,7 +54,13 @@ try {
   // Captions now: the words as they appear, a muted mic, and nothing heard yet.
   await page.locator('#captionsOnOff').click();
   await page.waitForFunction(() => /Captions are on/.test(captionsState.textContent));
-  await page.evaluate(() => (window.fakeCaptions.text = 'hello chat, welcome in'));
+  await page.evaluate(() =>
+    Object.assign(window.fakeCaptions, { text: 'hola chat', translated: 'salut le chat' })
+  );
+  await page.waitForFunction(() => captionsNowText.textContent === 'hola chat\nsalut le chat');
+  await page.evaluate(() =>
+    Object.assign(window.fakeCaptions, { text: 'hello chat, welcome in', translated: '' })
+  );
   await page.waitForFunction(() => captionsNowText.textContent === 'hello chat, welcome in');
   await page.waitForFunction(() =>
     /Working: these are the words on screen now/.test(captionsNowHint.textContent)

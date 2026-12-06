@@ -125,6 +125,7 @@
       ['Stream Deck', () => window.openStreamDeckSettings?.()],
       ['Keyboard shortcuts', () => window.openKeyboardShortcuts?.()],
       ['Check stream readiness', () => window.openReadiness?.()],
+      ['Connection test', () => window.openConnectionTest?.()],
       ['End credits & alerts', () => window.openEndCredits?.()],
       ['Countdown & BRB', () => window.openCountdown?.()],
       ['Chat overlay', () => window.openChatOverlay?.()],

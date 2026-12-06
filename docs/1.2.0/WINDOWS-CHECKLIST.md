@@ -177,6 +177,7 @@ You need:
 - [ ] Balanced / Accurate: OBS downloads the model the first time (OBS shows the download), then captions work.
 - [ ] Save a transcript: after a recording, an .srt named like the recording is in the recordings folder.
 - [ ] OBS → Stats with captions on (Fast): no "Encoding overloaded" and no rising missed/skipped frames.
+- [ ] **Translation** (Tools → Live captions → Translation): choose Spanish, Set up captions in OBS: a second line "UniversalCollab captions (translated)" appears above the captions with the Spanish words; English (Whisper) shows English when you speak another language; Off removes the translated line's text. The first time, OBS downloads the translation model (about 500 MB).
 
 ## 6b4. Clips library, automatic markers, countdown & BRB, chat overlay
 
@@ -184,6 +185,9 @@ You need:
 - [ ] **Automatic markers** (Tools → Automatic markers): while live, a raid, 5+ gifted subs, 500+ bits and a tip of 5+ each add a marker (Twitch marker, recording chapter, report) with a notice; a sudden burst of chat adds "Chat spike"; turning a trigger off stops it; nothing is added when not live or recording.
 - [ ] **Countdown & BRB** (Tools → Countdown & BRB): Add to OBS puts the overlay in the scene; Start countdown shows a smooth countdown; +1 minute adds a minute; at zero OBS switches to the chosen scene and the overlay goes away. Be right back switches to the BRB scene with "away" time; I'm back returns to the previous scene. The BRB action works from the phone remote / Stream Deck.
 - [ ] **Chat overlay** (Tools → Chat overlay): Add to OBS; Twitch and YouTube (UniversalCollab chat) and Kick (Stream Assist) messages appear with their colours, no doubles; Nightbot and !commands are hidden by default; messages fade after the chosen seconds.
+- [ ] **Connection test** (Tools → Connection test): Run the test gives an upload speed close to speed.cloudflare.com's and the relay's answer time; the suggestion keeps about 30% of the upload free. OBS in Simple output mode: Use this bitrate in OBS sets it (OBS → Settings → Output shows the new bitrate); Advanced mode says where to change it. While live, the test asks first.
+- [ ] **Crash recovery**: while streaming and recording with the included OBS, end obs64.exe in Task Manager. UniversalCollab says OBS stopped unexpectedly and restarts it; within about a minute the stream is live again and a new recording file has started ("Back live …"). Close OBS normally while live instead: UniversalCollab says it was closed and does not restart it. With your own OBS: the same, if UniversalCollab knows where OBS is (Settings → OBS → Start OBS with UniversalCollab).
+- [ ] **UniversalCollab crash**: while live, end UniversalCollab in Task Manager and open it again: it says it closed unexpectedly while you were live and whether OBS is still streaming.
 
 ## 6c. Go-live announcements (Tools → Go-live announcements)
 

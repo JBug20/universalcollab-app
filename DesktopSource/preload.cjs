@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('relayDesktop', {
   announce: input => ipcRenderer.invoke('announce', input),
   streamLabels: input => ipcRenderer.invoke('stream-labels', input),
   clipsLibrary: input => ipcRenderer.invoke('clips-library', input),
+  connectionTest: input => ipcRenderer.invoke('connection-test', input),
   // Keyboard shortcuts (hotkeys.cjs / keyboard-shortcuts.js).
   hotkeys: input => ipcRenderer.invoke('hotkeys', input),
   onHotkey: callback => {

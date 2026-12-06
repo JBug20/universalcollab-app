@@ -31,6 +31,29 @@ const MODELS = {
     accurate: 'Whisper Small q5 (181Mb)'
   }
 };
+// Translation (LocalVocal): 'english' uses Whisper's own translation into English (no download; it replaces the
+// captions); a language code adds a second line in that language with the M2M-100 model (OBS downloads it the
+// first time, about 500 MB), in its own text source just above the captions.
+const TRANSLATED = 'UniversalCollab captions (translated)';
+const TRANSLATE_MODEL = 'M2M-100 418M (495Mb)';
+const TRANSLATE_TO = [
+  'en',
+  'es',
+  'fr',
+  'de',
+  'it',
+  'pt',
+  'nl',
+  'pl',
+  'ru',
+  'uk',
+  'tr',
+  'ja',
+  'ko',
+  'zh',
+  'ar',
+  'hi'
+];
 const LANGUAGES = [
   'en',
   'auto',
@@ -56,10 +79,17 @@ function choice(i = {}) {
   const language = LANGUAGES.includes(i.language) ? i.language : 'en';
   const quality = ['fast', 'balanced', 'accurate'].includes(i.quality) ? i.quality : 'fast';
   const mic = typeof i.mic === 'string' && i.mic.trim() && i.mic.length <= 256 ? i.mic : '';
+  const translate =
+    i.translate === 'english' && language !== 'en'
+      ? 'english'
+      : TRANSLATE_TO.includes(i.translate) && i.translate !== language
+        ? i.translate
+        : 'off';
   return {
     language,
     quality,
     mic,
+    translate,
     transcript: i.transcript === true,
     model: MODELS[language === 'en' ? 'en' : 'other'][quality]
   };
@@ -73,7 +103,22 @@ function filterSettings(c, recordDir = '') {
     whisper_language_select: c.language,
     process_while_muted: false,
     caption_to_stream: false,
-    translate: false,
+    ...(c.translate === 'english'
+      ? {
+          translate: true,
+          translate_model: 'whisper-based-translation',
+          translate_target_language: '__en__',
+          translate_output: 'none'
+        }
+      : c.translate && c.translate !== 'off'
+        ? {
+            translate: true,
+            translate_model: TRANSLATE_MODEL,
+            translate_target_language: '__' + c.translate + '__',
+            translate_output: TRANSLATED,
+            translate_only_full_sentences: true
+          }
+        : { translate: false }),
     buffered_output: true,
     buffer_num_lines: 2,
     buffer_num_chars_per_line: 42,
@@ -119,9 +164,14 @@ function textSettings(kind, w = 1920) {
     extents_wrap: true
   };
 }
-function placement(w = 1920, h = 1080) {
-  // Bottom centre (OBS alignment: 8 = bottom, centred left to right), above the bottom edge.
-  return { positionX: Math.round(w / 2), positionY: Math.round(h - h * 0.06), alignment: 8 };
+function placement(w = 1920, h = 1080, above = false) {
+  // Bottom centre (OBS alignment: 8 = bottom, centred left to right), above the bottom edge; the translated line
+  // just above the captions.
+  return {
+    positionX: Math.round(w / 2),
+    positionY: Math.round(h - h * 0.06 - (above ? h * 0.15 : 0)),
+    alignment: 8
+  };
 }
 
 // The look of the captions (Tools → Live captions → Look), checked: font from a list, size, colours as #rrggbb,
@@ -294,27 +344,37 @@ class Captions {
     const { inputs } = await this.call('GetInputList');
     if (!inputs.some(x => x.inputName === c.mic))
       throw Error('OBS has no audio source called "' + c.mic + '".');
-    // The text source, in the current scene, at the bottom.
+    // The text source, in the current scene, at the bottom; for a second-language line, another just above it,
+    // with the same look.
     const video = await this.call('GetVideoSettings');
     const { currentProgramSceneName: scene } = await this.call('GetCurrentProgramScene');
-    if (!inputs.some(x => x.inputName === TEXT)) {
+    const make = async (name, above) => {
+      if (inputs.some(x => x.inputName === name)) return;
       const { inputKinds } = await this.call('GetInputKindList', { unversioned: false });
       const kind = TEXT_KINDS.find(k => inputKinds.includes(k));
       if (!kind) throw Error('This OBS has no Text source.');
+      let look = {};
+      if (above)
+        look = await this.getStyle().then(
+          st => styleSettings(kind, style(st)),
+          () => ({})
+        );
       await this.call('CreateInput', {
         sceneName: scene,
-        inputName: TEXT,
+        inputName: name,
         inputKind: kind,
-        inputSettings: textSettings(kind, video.baseWidth),
+        inputSettings: { ...textSettings(kind, video.baseWidth), ...look },
         sceneItemEnabled: true
       });
-      const { sceneItemId } = await this.call('GetSceneItemId', { sceneName: scene, sourceName: TEXT });
+      const { sceneItemId } = await this.call('GetSceneItemId', { sceneName: scene, sourceName: name });
       await this.call('SetSceneItemTransform', {
         sceneName: scene,
         sceneItemId,
-        sceneItemTransform: placement(video.baseWidth, video.baseHeight)
+        sceneItemTransform: placement(video.baseWidth, video.baseHeight, above)
       });
-    }
+    };
+    await make(TEXT, false);
+    if (c.translate !== 'off' && c.translate !== 'english') await make(TRANSLATED, true);
     // The filter: moved if another microphone was chosen.
     const before = (await this.info(i)).mic;
     if (before && before !== c.mic)
@@ -355,19 +415,27 @@ class Captions {
   async addToScene() {
     const { currentProgramSceneName: scene } = await this.call('GetCurrentProgramScene');
     const { sceneItems } = await this.call('GetSceneItemList', { sceneName: scene });
-    if (sceneItems.some(s => s.sourceName === TEXT)) return { scene, added: false };
+    const { inputs } = await this.call('GetInputList');
     const video = await this.call('GetVideoSettings');
-    const { sceneItemId } = await this.call('CreateSceneItem', {
-      sceneName: scene,
-      sourceName: TEXT,
-      sceneItemEnabled: true
-    });
-    await this.call('SetSceneItemTransform', {
-      sceneName: scene,
-      sceneItemId,
-      sceneItemTransform: placement(video.baseWidth, video.baseHeight)
-    });
-    return { scene, added: true };
+    let added = false;
+    for (const [name, above] of [
+      [TEXT, false],
+      [TRANSLATED, true]
+    ]) {
+      if (sceneItems.some(s => s.sourceName === name) || !inputs.some(x => x.inputName === name)) continue;
+      const { sceneItemId } = await this.call('CreateSceneItem', {
+        sceneName: scene,
+        sourceName: name,
+        sceneItemEnabled: true
+      });
+      await this.call('SetSceneItemTransform', {
+        sceneName: scene,
+        sceneItemId,
+        sceneItemTransform: placement(video.baseWidth, video.baseHeight, above)
+      });
+      added = true;
+    }
+    return { scene, added };
   }
   async set(on) {
     const mic = this.where || (await this.info()).mic;
@@ -375,11 +443,10 @@ class Captions {
     await this.call('SetSourceFilterEnabled', { sourceName: mic, filterName: FILTER, filterEnabled: !!on });
     // Off: the last words do not stay on screen.
     if (!on)
-      await this.call('SetInputSettings', {
-        inputName: TEXT,
-        inputSettings: { text: '' },
-        overlay: true
-      }).catch(() => {});
+      for (const inputName of [TEXT, TRANSLATED])
+        await this.call('SetInputSettings', { inputName, inputSettings: { text: '' }, overlay: true }).catch(
+          () => {}
+        );
     return { on: !!on, mic };
   }
   // What the captions say right now, for Tools → Live captions: the text LocalVocal last wrote, whether captions
@@ -394,7 +461,14 @@ class Captions {
     const muted = await this.call('GetInputMute', { inputName: mic })
       .then(r => !!r.inputMuted)
       .catch(() => false);
-    return { setUp: !!f, on: !!f?.filterEnabled, text, muted, mic };
+    const translating =
+      f?.filterSettings?.translate === true && f.filterSettings.translate_output === TRANSLATED;
+    const translated = translating
+      ? await this.call('GetInputSettings', { inputName: TRANSLATED })
+          .then(r => String(r.inputSettings?.text || '').slice(0, 500))
+          .catch(() => '')
+      : '';
+    return { setUp: !!f, on: !!f?.filterEnabled, text, translated, muted, mic };
   }
   // The captions' look: read from the text source, and changed there (OBS shows the change straight away).
   async getStyle() {
@@ -411,6 +485,12 @@ class Captions {
       inputSettings: styleSettings(r.inputKind, s),
       overlay: true
     });
+    // The translated line looks the same.
+    await this.call('SetInputSettings', {
+      inputName: TRANSLATED,
+      inputSettings: styleSettings(r.inputKind, s),
+      overlay: true
+    }).catch(() => {});
     return { ...s, canBackground: r.inputKind !== 'text_ft2_source_v2' };
   }
   async toggle() {
@@ -422,6 +502,9 @@ class Captions {
 
 module.exports = {
   Captions,
+  TRANSLATED,
+  TRANSLATE_TO,
+  TRANSLATE_MODEL,
   style,
   styleSettings,
   styleOf,

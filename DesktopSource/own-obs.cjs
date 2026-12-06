@@ -190,10 +190,13 @@ exports.create = ({
         save();
         return info();
       }
-      // Once per app start, and only when switched on and OBS is not already running.
-      if (op === 'own-obs-autostart') {
-        if (!settings.enabled || launched) return { started: false, ...(await info()) };
-        launched = true;
+      // Once per app start, and only when switched on and OBS is not already running. own-obs-launch (crash
+      // recovery) starts it whenever it is not running.
+      if (op === 'own-obs-autostart' || op === 'own-obs-launch') {
+        if (op === 'own-obs-autostart') {
+          if (!settings.enabled || launched) return { started: false, ...(await info()) };
+          launched = true;
+        }
         const target = await exe();
         if (!target) throw Error('Your OBS was not found. Choose obs64.exe in Connect OBS.');
         if (await running({ platform, query }))

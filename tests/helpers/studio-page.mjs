@@ -203,6 +203,14 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
           return { ok: true, data: { report: r.report, path: r.path, file: 'Stream report.txt' } };
         return { ok: true, data: {} };
       },
+      // Connection test: tests set window.fakeUpload ({ mbps } or { error }).
+      connectionTest: async input => {
+        calls.push({ connection: input.op });
+        const u = window.fakeUpload || { mbps: 20 };
+        return u.error
+          ? { ok: false, error: u.error }
+          : { ok: true, data: { mbps: u.mbps, bytes: 1, seconds: 8 } };
+      },
       // Clips library: window.fakeClips holds the clips.
       clipsLibrary: async input => {
         calls.push({ clips: input.op, input });
@@ -341,7 +349,14 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
             return { ...c.look, canBackground: true };
           }
           if (op === 'captions-live')
-            return { setUp: !!c.mic, on: !!c.on, text: c.text || '', muted: !!c.muted, mic: c.mic };
+            return {
+              setUp: !!c.mic,
+              on: !!c.on,
+              text: c.text || '',
+              translated: c.translated || '',
+              muted: !!c.muted,
+              mic: c.mic
+            };
           if (op === 'captions-page') return {};
           return {
             installed: c.installed,
