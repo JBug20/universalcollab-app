@@ -457,9 +457,37 @@ app.whenReady().then(() => {
         if (!obs) {
           obs = new (require('./obs-link.cjs').OBSLink)(data => {
             if (win && !win.isDestroyed()) win.webContents.send('obs-event', data);
+            // Each time OBS connects: stop a recording-scene recording OBS started by itself (obs-controls.cjs).
+            if (data?.type === 'connection' && data.connected)
+              setTimeout(() => {
+                obsQueue = obsQueue.then(async () => {
+                  try {
+                    const r = await obsControls.sceneLeftovers();
+                    if ((r.stopped.length || r.adopted) && win && !win.isDestroyed())
+                      win.webContents.send('obs-event', { type: 'scene-rec-leftovers', ...r });
+                  } catch {}
+                });
+              }, 0);
           });
           obsControls = new (require('./obs-controls.cjs').OBSControls)(obs);
           obsControls.onClip = file => clipsLibrary?.add(file);
+          const markFile = path.join(app.getPath('userData'), 'scene-recording.json');
+          obsControls.marker = {
+            get: () => {
+              try {
+                const v = JSON.parse(fs.readFileSync(markFile, 'utf8'));
+                return v && typeof v.scene === 'string' ? v : null;
+              } catch {
+                return null;
+              }
+            },
+            set: v => {
+              try {
+                if (v) fs.writeFileSync(markFile, JSON.stringify({ scene: v.scene, since: v.since }));
+                else fs.rmSync(markFile, { force: true });
+              } catch {}
+            }
+          };
         }
         if (JSON.stringify(input).length > 16384) throw Error('OBS request is too large.');
         const file = path.join(app.getPath('userData'), 'obs-link.bin');
@@ -567,7 +595,11 @@ app.whenReady().then(() => {
           const dir = diag.configDir({ bundledRoot: bundled ? bundledOBS.found?.root || '' : '' });
           const facts = dir ? diag.readFacts(dir) : { shutDown: false, crashedRecently: false };
           const crashed = !!facts.crashedRecently || !facts.shutDown;
-          if (!crashed) return { ok: true, data: { running: false, crashed: false } };
+          // Closed on purpose: a recording-scene recording it had is not carried on when OBS opens again.
+          if (!crashed) {
+            obsControls?.marker.set(null);
+            return { ok: true, data: { running: false, crashed: false } };
+          }
           let restarted = false,
             why = '';
           try {

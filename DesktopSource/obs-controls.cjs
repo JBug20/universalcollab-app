@@ -108,6 +108,9 @@ class OBSControls {
     this.ownVirtualCam = false;
     // The recording scene being recorded: { scene, since }.
     this.sceneRec = null;
+    // Which recording-scene recording UniversalCollab started, kept outside OBS (main.cjs saves it in a file), so a
+    // recording OBS started by itself can be told apart (see sceneLeftovers).
+    this.marker = { get: () => null, set: () => {} };
     // The vertical recording UniversalCollab started: { since }.
     this.verticalRec = null;
   }
@@ -395,7 +398,11 @@ class OBSControls {
       filterEnabled: true
     });
     this.sceneRec = { scene, since: Date.now() };
+    this.marker.set({ scene, since: this.sceneRec.since });
   }
+  // Stopping also switches the filter off: Source Record keeps its record mode in OBS's saved scenes, and a filter
+  // left on "Always" (OBS closed or crashed while recording) starts recording by itself the next time OBS opens. A
+  // switched-off filter never records (sceneStart switches it on again).
   async sceneStop(scene) {
     if (!scene || !(await this.sceneFilter(scene))) return;
     await this.call('SetSourceFilterSettings', {
@@ -404,7 +411,37 @@ class OBSControls {
       filterSettings: { record_mode: 0 },
       overlay: true
     });
-    this.sceneRec = null;
+    await this.call('SetSourceFilterEnabled', {
+      sourceName: scene,
+      filterName: SCENE_FILTER,
+      filterEnabled: false
+    });
+    if (this.sceneRec?.scene === scene) this.sceneRec = null;
+    if (this.marker.get()?.scene === scene) this.marker.set(null);
+  }
+  // When OBS connects: a recording-scene recording UniversalCollab did not start (OBS started it by itself from a
+  // filter left on "Always") is stopped. One UniversalCollab did start (it or OBS restarted while recording) carries
+  // on and is shown. { stopped: [scenes], adopted: scene | '' }.
+  async sceneLeftovers() {
+    const { scenes } = await this.call('GetSceneList');
+    const mark = this.marker.get();
+    const stopped = [];
+    let adopted = '';
+    for (const { sceneName } of scenes || []) {
+      const f = await this.sceneFilter(sceneName).catch(() => null);
+      if (!f || f.filterKind !== SOURCE_RECORD) continue;
+      if (!f.filterEnabled || Number(f.filterSettings?.record_mode) !== 1) continue;
+      if (mark?.scene === sceneName && !adopted) {
+        adopted = sceneName;
+        this.sceneRec = { scene: sceneName, since: Number(mark.since) || Date.now() };
+      } else {
+        await this.sceneStop(sceneName);
+        stopped.push(sceneName);
+      }
+    }
+    // Recorded as started here, but OBS is not recording it (stopped in OBS, or OBS opened without it): forgotten.
+    if (mark && !adopted) this.marker.set(null);
+    return { stopped, adopted };
   }
   // The recording state the window shows: OBS's own recording and the recording scene together. The timer counts
   // the OBS recording when there is one, else the recording scene.
@@ -810,6 +847,7 @@ class OBSControls {
     if (op === 'record-pause') return this.pause(i);
     if (op === 'record-split') return this.split();
     if (op === 'record-start') return this.recordStart(i);
+    if (op === 'scene-rec-leftovers') return this.sceneLeftovers();
     if (op === 'record-stop') return this.recordStop(i);
     if (op === 'stream-stop') return this.call('StopStream');
     if (op === 'studio-mode') {

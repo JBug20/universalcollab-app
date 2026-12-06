@@ -87,8 +87,25 @@ try {
   await page.evaluate(() =>
     window.relayDesktop.obs('readiness', { recordScene: 'Recording', recordWhat: 'both' })
   );
+  // OBS opened recording the scene by itself: UniversalCollab stopped it and says so.
+  await page.evaluate(() =>
+    window.emitOBS({ type: 'scene-rec-leftovers', stopped: ['Recording'], adopted: '' })
+  );
+  await page.waitForFunction(() =>
+    /OBS had started recording the scene "Recording" by itself.*UniversalCollab stopped it/.test(
+      notice.textContent
+    )
+  );
+  await page.evaluate(() =>
+    window.emitOBS({ type: 'scene-rec-leftovers', stopped: [], adopted: 'Recording' })
+  );
+  await page.waitForFunction(() =>
+    /"Recording" is still recording from before the restart/.test(notice.textContent)
+  );
   assert.deepEqual(errors, []);
-  console.log('PASS recording scene settings: choice saved and sent, plugin status, locked while recording.');
+  console.log(
+    'PASS recording scene settings: choice saved and sent, plugin status, locked while recording, leftover notices.'
+  );
 } finally {
   await browser.close();
 }

@@ -76,6 +76,8 @@ You need:
 
 ## 4. Recording, clips and storage
 
+- [ ] Recording scene left on: start a recording-scene recording, then close OBS (not UniversalCollab) while it records. Open OBS again: UniversalCollab says OBS had started recording the scene by itself and stops it (no "Recording scene.mkv" growing in the recordings folder). Stop Recording in UniversalCollab normally: the "UniversalCollab recording" filter on that scene is switched off (OBS → scene → Filters).
+
 - [ ] Start Recording, then stop: the file is in OBS's recordings folder.
 - [ ] **Recording scene, all tracks:** Settings → OBS → Recording scene → Recording sound → "All OBS audio tracks, kept separate". With sources on different tracks (OBS: Edit → Advanced Audio Properties), Record in UniversalCollab makes an MKV/MP4 whose tracks open separately in an editor (e.g. DaVinci Resolve).
 - [ ] **Vertical recording (Aitum Vertical):** with Aitum Vertical installed and its Vertical dock set up, Settings → OBS → Vertical recording says it is ready; tick "Also record vertical (9:16) when I record". Start Recording (button, Stream Deck, Ctrl+Alt shortcut) also records the vertical canvas into the folder set in the Vertical dock → gear → Recording; Pause, Mark and Stop include it. Without the plugin, Record still records normally and says no vertical recording was made. Check stream readiness lists it.

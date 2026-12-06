@@ -316,7 +316,53 @@ function fakeOBS({ kinds = ['source_record_filter'], kindList = true } = {}) {
   );
   assert(!evaluate(base).some(i => /recording scene/i.test(i.text)));
 
-  console.log('PASS recording scene: Source Record filter start/stop, both, missing plugin, readiness.');
+  // A recording OBS starts by itself: Source Record keeps "Always" in OBS's saved scenes, so a filter left recording
+  // (OBS closed or crashed mid-recording) records as soon as OBS opens. Stop switches the filter off as well, and on
+  // connecting UniversalCollab stops a recording it did not start, but carries on one it did start.
+  {
+    const o = fakeOBS();
+    let mark = null;
+    const c = new OBSControls(o.link);
+    c.marker = { get: () => mark, set: v => (mark = v) };
+    const i = { recordScene: 'Recording', recordWhat: 'scene' };
+    await c.handle('record-start', i);
+    assert.equal(mark.scene, 'Recording', 'remembered as started here');
+    await c.handle('record-stop', i);
+    const f = o.filters.get('Recording');
+    assert.deepEqual([f.filterSettings.record_mode, f.filterEnabled], [0, false], 'stopped and switched off');
+    assert.equal(mark, null);
+    // OBS opens with the filter left on "Always" (nothing started here): stopped.
+    f.filterSettings.record_mode = 1;
+    f.filterEnabled = true;
+    const c2 = new OBSControls(o.link);
+    c2.marker = { get: () => mark, set: v => (mark = v) };
+    assert.deepEqual(await c2.handle('scene-rec-leftovers', {}), { stopped: ['Recording'], adopted: '' });
+    assert.deepEqual([f.filterSettings.record_mode, f.filterEnabled], [0, false]);
+    assert.equal((await c2.recordState(i)).outputActive, false);
+    // Started here, then OBS (or UniversalCollab) restarted: carries on, timed from when it started.
+    await c2.handle('record-start', i);
+    const since = mark.since - 60000;
+    mark = { scene: 'Recording', since };
+    const c3 = new OBSControls(o.link);
+    c3.marker = { get: () => mark, set: v => (mark = v) };
+    assert.deepEqual(await c3.handle('scene-rec-leftovers', {}), { stopped: [], adopted: 'Recording' });
+    const st = await c3.recordState(i);
+    assert.equal(st.outputActive, true);
+    assert(st.outputDuration >= 60000, 'counted from the original start');
+    // Remembered, but OBS is not recording it: forgotten, nothing stopped.
+    await c3.handle('record-stop', i);
+    mark = { scene: 'Recording', since: Date.now() };
+    assert.deepEqual(await c3.handle('scene-rec-leftovers', {}), { stopped: [], adopted: '' });
+    assert.equal(mark, null);
+    // Not a Source Record filter, or switched off: left alone.
+    f.filterSettings.record_mode = 1;
+    f.filterEnabled = false;
+    assert.deepEqual(await c3.handle('scene-rec-leftovers', {}), { stopped: [], adopted: '' });
+  }
+
+  console.log(
+    'PASS recording scene: Source Record filter start/stop, both, missing plugin, readiness, leftovers stopped.'
+  );
 })().catch(e => {
   console.error(e);
   process.exit(1);

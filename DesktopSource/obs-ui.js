@@ -1487,6 +1487,21 @@
       void poll();
     });
   bridge?.onOBS?.(e => {
+    // A recording-scene recording OBS started by itself (filter left on from an earlier session) was stopped, or one
+    // started here carries on after a restart.
+    if (e.type === 'scene-rec-leftovers') {
+      const names = (e.stopped || []).map(x => '"' + x + '"').join(', ');
+      if (names)
+        note(
+          `OBS had started recording the scene ${names} by itself when it opened (left switched on from an earlier session). UniversalCollab stopped it; what it recorded is in your recordings folder.`
+        );
+      else if (e.adopted)
+        note(
+          `The recording scene "${e.adopted}" is still recording from before the restart. Stop Recording ends it.`
+        );
+      void poll(true);
+      return;
+    }
     if (e.type === 'connection') {
       if (!e.connected) stopLive(false);
       connection(e.connected);
