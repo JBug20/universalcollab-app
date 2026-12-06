@@ -38,6 +38,9 @@
       case 'marker':
         if (!window.streamMarkers) throw Error('Markers are unavailable.');
         return window.streamMarkers.add();
+      case 'brb':
+        if (!window.countdownTimer) throw Error('Countdown & BRB is unavailable.');
+        return window.countdownTimer.toggleBrb();
       case 'captions':
         if (!window.liveCaptions) throw Error('Live captions are unavailable.');
         return window.liveCaptions.toggle();

@@ -285,6 +285,9 @@ class OBSControls {
     // GetLastReplayBufferReplay. Long clips on a busy or slow drive can take a while, so wait up to 30 seconds.
     const found = path => {
       this.clips = [path, ...(this.clips || []).filter(p => p !== path)].slice(0, 50);
+      try {
+        this.onClip?.(path); // the clips library (clips-library.cjs)
+      } catch {}
       return { ...s, saved: true, path };
     };
     for (let i = 0; i < 120; i++) {

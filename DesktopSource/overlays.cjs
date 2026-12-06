@@ -14,6 +14,10 @@ const STATIC = {
   alerts: ['alerts.html', 'text/html; charset=utf-8'],
   'credits.js': ['credits.js', 'text/javascript; charset=utf-8'],
   'alerts.js': ['alerts.js', 'text/javascript; charset=utf-8'],
+  timer: ['timer.html', 'text/html; charset=utf-8'],
+  chat: ['chat.html', 'text/html; charset=utf-8'],
+  'chat.js': ['chat.js', 'text/javascript; charset=utf-8'],
+  'timer.js': ['timer.js', 'text/javascript; charset=utf-8'],
   'overlay.css': ['overlay.css', 'text/css; charset=utf-8']
 };
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -49,7 +53,46 @@ function clean(input) {
   return { credits, alerts, config };
 }
 
+// The Countdown & BRB timer the window runs (timer.js), checked: { mode: 'off' | 'countdown' | 'brb', … }.
+function cleanTimer(t) {
+  const mode = ['countdown', 'brb'].includes(t?.mode) ? t.mode : 'off';
+  if (mode === 'off') return { mode };
+  const time = v => (Number.isSafeInteger(v) && v > 0 ? v : Date.now());
+  return {
+    mode,
+    title: text(t.title, 80),
+    message: text(t.message, 160),
+    ...(mode === 'countdown'
+      ? { endsAt: time(t.endsAt), doneText: text(t.doneText, 80) }
+      : { since: time(t.since), showTime: t.showTime !== false })
+  };
+}
+
+// The combined chat the window publishes (chat-overlay.js), checked: the newest messages and how to show them.
+function cleanChat(c) {
+  const messages = (Array.isArray(c?.messages) ? c.messages : []).slice(-60).map(m => ({
+    id: text(m?.id, 120),
+    platform: ['twitch', 'youtube', 'kick', 'other'].includes(m?.platform) ? m.platform : 'other',
+    author: text(m?.author, 60),
+    text: text(m?.text, 400),
+    at: Number.isSafeInteger(m?.at) ? m.at : 0
+  }));
+  const n = (v, min, max, d) =>
+    Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v)))) : d;
+  return {
+    messages,
+    config: {
+      seconds: n(c?.config?.seconds, 0, 600, 30),
+      max: n(c?.config?.max, 1, 30, 10),
+      size: n(c?.config?.size, 12, 64, 24),
+      badges: c?.config?.badges !== false
+    }
+  };
+}
+
 exports.PORT = PORT;
+exports.cleanChat = cleanChat;
+exports.cleanTimer = cleanTimer;
 exports.clean = clean;
 exports.start = ({ app, ipcMain, guard, clipboard, dir = path.join(__dirname, 'overlays'), port = PORT }) => {
   const file = path.join(app.getPath('userData'), 'overlays.json');
@@ -66,6 +109,8 @@ exports.start = ({ app, ipcMain, guard, clipboard, dir = path.join(__dirname, 'o
     save();
   }
   let data = clean({}),
+    timer = cleanTimer({}),
+    chat = cleanChat({}),
     listening = 0,
     error = '';
   const same = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -88,7 +133,7 @@ exports.start = ({ app, ipcMain, guard, clipboard, dir = path.join(__dirname, 'o
     };
     if (m[2] === 'data.json') {
       res.writeHead(200, { ...headers, 'content-type': 'application/json' });
-      return res.end(JSON.stringify(data));
+      return res.end(JSON.stringify({ ...data, timer, chat }));
     }
     const s = STATIC[m[2]];
     if (!s) return deny();
@@ -116,12 +161,22 @@ exports.start = ({ app, ipcMain, guard, clipboard, dir = path.join(__dirname, 'o
     listening
       ? {
           credits: `http://127.0.0.1:${listening}/o/${token}/credits`,
-          alerts: `http://127.0.0.1:${listening}/o/${token}/alerts`
+          alerts: `http://127.0.0.1:${listening}/o/${token}/alerts`,
+          timer: `http://127.0.0.1:${listening}/o/${token}/timer`,
+          chat: `http://127.0.0.1:${listening}/o/${token}/chat`
         }
       : null;
   ipcMain.handle('overlays', (e, input = {}) => {
     guard(e);
     if (input.op === 'status') return { ok: true, data: { urls: urls(), error } };
+    if (input.op === 'chat') {
+      chat = cleanChat(input.chat);
+      return { ok: true, data: { urls: urls(), error } };
+    }
+    if (input.op === 'timer') {
+      timer = cleanTimer(input.timer);
+      return { ok: true, data: { urls: urls(), error, timer } };
+    }
     if (input.op === 'update') {
       data = clean(input);
       return { ok: true, data: { urls: urls(), error } };

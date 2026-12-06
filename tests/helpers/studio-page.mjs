@@ -97,12 +97,14 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
       overlays: async input => {
         calls.push({ overlays: input.op, input });
         if (input.op === 'update') (window.overlayUpdates ||= []).push(input);
+        if (input.op === 'timer') (window.timerUpdates ||= []).push(input.timer);
         return {
           ok: true,
           data: {
             urls: {
               credits: 'http://127.0.0.1:18752/o/t/credits',
-              alerts: 'http://127.0.0.1:18752/o/t/alerts'
+              alerts: 'http://127.0.0.1:18752/o/t/alerts',
+              timer: 'http://127.0.0.1:18752/o/t/timer'
             }
           }
         };
@@ -201,6 +203,24 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
           return { ok: true, data: { report: r.report, path: r.path, file: 'Stream report.txt' } };
         return { ok: true, data: {} };
       },
+      // Clips library: window.fakeClips holds the clips.
+      clipsLibrary: async input => {
+        calls.push({ clips: input.op, input });
+        window.fakeClips ||= [];
+        const c = window.fakeClips.find(x => x.path === input.path);
+        if (input.op === 'list') return { ok: true, data: { clips: window.fakeClips, folder: 'D:\\Rec' } };
+        if (!c) return { ok: false, error: 'That clip is not in the library. Press Refresh.' };
+        if (input.op === 'rename') {
+          c.name = input.name + '.mp4';
+          c.path = 'D:\\Rec\\' + c.name;
+          return { ok: true, data: { path: c.path } };
+        }
+        if (input.op === 'delete') {
+          window.fakeClips = window.fakeClips.filter(x => x !== c);
+          return { ok: true, data: { removed: true } };
+        }
+        return { ok: true, data: {} };
+      },
       // Stream labels: the files written are kept in window.labelFiles; Add to OBS is recorded.
       streamLabels: async input => {
         calls.push({ labels: input.op, input });
@@ -226,12 +246,16 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
       obs: async (op, input = {}) => {
         calls.push({ obs: op, input });
         if (op === 'state' || op === 'connect' || op === 'auto-connect') return { connected: true };
+        if (op === 'scene-switch') {
+          window.fakeCurrent = input.sceneName;
+          return {};
+        }
         if (op === 'snapshot')
           return {
             connected: true,
             scenes: (window.fakeScenes || ['Main']).map(sceneName => ({ sceneName })),
-            current: 'Main',
-            sceneName: 'Main',
+            current: window.fakeCurrent || 'Main',
+            sceneName: window.fakeCurrent || 'Main',
             items: [],
             inputs: mixer.map(m => ({ inputName: m.inputName })),
             mixer,

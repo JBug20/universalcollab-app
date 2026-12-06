@@ -2341,3 +2341,113 @@ dialog.stream-report {
   padding: 2px 8px;
   border-radius: 4px;
 }
+/* Automatic markers (auto-markers.js). */
+#autoMarkersWindow {
+  width: min(600px, calc(100vw - 32px));
+  max-width: none;
+}
+.auto-markers-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+}
+.auto-markers-row input[type='number'] {
+  width: 90px;
+}
+.auto-markers-list {
+  max-height: 180px;
+  overflow: auto;
+  padding-left: 18px;
+  font-size: 13px;
+}
+/* Clips library (clips-library.js). */
+#clipsLibraryWindow {
+  width: min(820px, calc(100vw - 32px));
+  max-width: none;
+}
+#clipsSearch {
+  flex: 1;
+  min-width: 180px;
+}
+.clips-list {
+  max-height: min(60vh, 560px);
+  overflow: auto;
+}
+.clips-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.clips-list h3 {
+  margin: 14px 0 6px;
+  font-size: 14px;
+}
+.clip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.clip-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.clip-name {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.clip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.clip-actions button {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.clip-rename {
+  width: 100%;
+}
+/* Countdown & BRB (countdown.js). */
+#countdownWindow {
+  width: min(640px, calc(100vw - 32px));
+  max-width: none;
+}
+#countdownWindow select,
+#countdownWindow input:not([type='checkbox']) {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+#countdownWindow .assist-actions label {
+  flex: 1 1 160px;
+}
+.countdown-now {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* Chat overlay (chat-overlay.js). */
+#chatOverlayWindow {
+  width: min(680px, calc(100vw - 32px));
+  max-width: none;
+}
+#chatOverlayWindow .assist-actions label {
+  flex: 1 1 170px;
+}
+#chatOverlayWindow input[type='number'],
+#chatOverlayExtraBots {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}

@@ -178,6 +178,13 @@ You need:
 - [ ] Save a transcript: after a recording, an .srt named like the recording is in the recordings folder.
 - [ ] OBS → Stats with captions on (Fast): no "Encoding overloaded" and no rising missed/skipped frames.
 
+## 6b4. Clips library, automatic markers, countdown & BRB, chat overlay
+
+- [ ] **Clips library** (Tools → Clips library): clips from Clip and older OBS "Replay …" clips are listed newest first by day, with vertical copies. Play opens the player; Show opens the folder; Rename (in place) renames the vertical copy too; Delete asks, then the clip is in the Recycle Bin and can be restored; Make vertical makes a copy with the usual layout.
+- [ ] **Automatic markers** (Tools → Automatic markers): while live, a raid, 5+ gifted subs, 500+ bits and a tip of 5+ each add a marker (Twitch marker, recording chapter, report) with a notice; a sudden burst of chat adds "Chat spike"; turning a trigger off stops it; nothing is added when not live or recording.
+- [ ] **Countdown & BRB** (Tools → Countdown & BRB): Add to OBS puts the overlay in the scene; Start countdown shows a smooth countdown; +1 minute adds a minute; at zero OBS switches to the chosen scene and the overlay goes away. Be right back switches to the BRB scene with "away" time; I'm back returns to the previous scene. The BRB action works from the phone remote / Stream Deck.
+- [ ] **Chat overlay** (Tools → Chat overlay): Add to OBS; Twitch and YouTube (UniversalCollab chat) and Kick (Stream Assist) messages appear with their colours, no doubles; Nightbot and !commands are hidden by default; messages fade after the chosen seconds.
+
 ## 6c. Go-live announcements (Tools → Go-live announcements)
 
 - [ ] In Discord: Server Settings → Integrations → Webhooks → New Webhook → pick a channel → Copy Webhook URL. Paste it and Save webhook: it says "connected", and the link is not shown again.

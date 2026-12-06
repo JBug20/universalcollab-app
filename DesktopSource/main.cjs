@@ -51,6 +51,7 @@ const relayOwner = require('./relay-owner.cjs'),
 let ownerKeys = null;
 const home = path.join(__dirname, 'portal.html');
 let win, platforms, studio;
+let clipsLibrary = null; // clips-library.cjs
 let obs,
   bundledOBS = null,
   ownOBS = null,
@@ -181,13 +182,23 @@ app.whenReady().then(() => {
     getWindow: () => win,
     obsRequest: () => (obs?.ready ? (type, data) => obs.request(type, data) : null)
   });
-  // Vertical (9:16) copies of clips (vertical-clips.cjs / vertical-clip-ui.js).
+  // Clips library (clips-library.cjs / clips-library.js): Tools → Clips library.
+  clipsLibrary = require('./clips-library.cjs').start({
+    app,
+    ipcMain,
+    guard,
+    shell,
+    recordingsFolder: async () =>
+      obs?.ready ? (await obsControls.handle('settings')).record?.recordDirectory || '' : ''
+  });
+  // Vertical (9:16) copies of clips (vertical-clips.cjs / vertical-clip-ui.js): this stream's clips, and clips in
+  // the library.
   require('./vertical-clips.cjs').start({
     ipcMain,
     guard,
     BrowserWindow,
     session,
-    isClip: file => !!obsControls?.clips?.includes(file),
+    isClip: file => !!obsControls?.clips?.includes(file) || !!clipsLibrary?.isLibraryClip(file),
     getWindow: () => win,
     logFile: path.join(app.getPath('userData'), 'vertical-clips.log'),
     addClip: file => obsControls && (obsControls.clips = [file, ...(obsControls.clips || [])].slice(0, 50))
@@ -428,6 +439,7 @@ app.whenReady().then(() => {
             if (win && !win.isDestroyed()) win.webContents.send('obs-event', data);
           });
           obsControls = new (require('./obs-controls.cjs').OBSControls)(obs);
+          obsControls.onClip = file => clipsLibrary?.add(file);
         }
         if (JSON.stringify(input).length > 16384) throw Error('OBS request is too large.');
         const file = path.join(app.getPath('userData'), 'obs-link.bin');

@@ -95,3 +95,86 @@ body {
     transform: translateY(-4vh);
   }
 }
+/* Countdown & BRB: a big title with the clock under it, centred. */
+#timer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+#timer[hidden] {
+  display: none;
+}
+#timerTitle {
+  margin: 0;
+  font-size: 9vh;
+  font-weight: 800;
+}
+#timerClock {
+  margin: 0.1em 0 0;
+  font-size: 16vh;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+#timerMessage {
+  margin: 0.4em 0 0;
+  max-width: 80vw;
+  font-size: 4vh;
+}
+/* Combined chat: messages at the bottom, newest last, the platform's colour on the left. */
+body.chat {
+  font-size: 24px;
+}
+#chatList {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 0.4em;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.25em;
+}
+.chat-line {
+  padding: 0.2em 0.45em;
+  border-left: 0.25em solid #9aa0a6;
+  border-radius: 0.3em;
+  background: rgba(10, 10, 20, 0.55);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  animation: chat-in 0.25s ease-out;
+}
+.chat-line.twitch {
+  border-left-color: #9146ff;
+}
+.chat-line.youtube {
+  border-left-color: #ff3b3b;
+}
+.chat-line.kick {
+  border-left-color: #53fc18;
+}
+.chat-badge {
+  margin-right: 0.4em;
+  font-size: 0.7em;
+  opacity: 0.85;
+}
+.chat-author {
+  margin-right: 0.4em;
+  font-weight: 700;
+}
+.chat-author::after {
+  content: ':';
+}
+@keyframes chat-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.4em);
+  }
+}

@@ -164,6 +164,11 @@
         );
         return;
       }
+      await makeVertical(file).catch(() => {});
+    });
+    // A vertical copy of a clip with the chosen layout (also used by Tools → Clips library). Resolves with the copy
+    // ({ file, path }) or rejects with why not.
+    async function makeVertical(file) {
       let cam = null;
       if (settings.layout === 'stack')
         try {
@@ -177,15 +182,18 @@
         if (!r?.ok) throw Error(r?.error || 'The vertical copy failed.');
         note('Vertical clip saved: ' + r.data.file);
         window.dispatchEvent(new CustomEvent('vertical-clip-saved', { detail: r.data }));
+        return r.data;
       } catch (err) {
         // Refused before it started (e.g. MKV): the main side sent nothing, so say it here.
         if (!status.classList.contains('bad') || !status.textContent.includes(err.message))
           show('Vertical copy failed: ' + err.message, { bad: true });
         note('Vertical clip: ' + err.message);
+        throw err;
       } finally {
         busy--;
       }
-    });
+    }
+    window.makeVerticalClip = makeVertical;
     window.verticalClips.busy = () => busy;
     window.verticalClips.refresh = paint;
   })().catch(() => {});
