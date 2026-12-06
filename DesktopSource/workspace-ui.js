@@ -126,6 +126,7 @@
       ['Keyboard shortcuts', () => window.openKeyboardShortcuts?.()],
       ['Check stream readiness', () => window.openReadiness?.()],
       ['Connection test', () => window.openConnectionTest?.()],
+      ['Gaming PC helper (Steam overlay)', () => window.openGamePc?.()],
       ['End credits & alerts', () => window.openEndCredits?.()],
       ['Countdown & BRB', () => window.openCountdown?.()],
       ['Chat overlay', () => window.openChatOverlay?.()],

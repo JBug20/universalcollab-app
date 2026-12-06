@@ -34,6 +34,13 @@ contextBridge.exposeInMainWorld('relayDesktop', {
   streamLabels: input => ipcRenderer.invoke('stream-labels', input),
   clipsLibrary: input => ipcRenderer.invoke('clips-library', input),
   connectionTest: input => ipcRenderer.invoke('connection-test', input),
+  // Gaming PC helper (game-pc.cjs / game-pc.js).
+  gamePc: input => ipcRenderer.invoke('game-pc', input),
+  onGamePc: callback => {
+    const fn = (_event, data) => callback(data);
+    ipcRenderer.on('game-pc-event', fn);
+    return () => ipcRenderer.removeListener('game-pc-event', fn);
+  },
   // Keyboard shortcuts (hotkeys.cjs / keyboard-shortcuts.js).
   hotkeys: input => ipcRenderer.invoke('hotkeys', input),
   onHotkey: callback => {

@@ -2472,3 +2472,27 @@ dialog.stream-report {
 .connection-result.bad {
   border-color: #ffb4a8;
 }
+
+/* Gaming PC helper (game-pc.js) */
+#gamePcWindow {
+  max-width: 680px;
+}
+#gamePcWindow label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+#gamePcWindow ol {
+  padding-left: 20px;
+}
+.game-pc-state {
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--edge);
+}
+.game-pc-state.ok {
+  border-color: #6fd39a;
+}
+.game-pc-state.covered {
+  border-color: #ffd76a;
+}

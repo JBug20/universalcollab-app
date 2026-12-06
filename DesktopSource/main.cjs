@@ -182,6 +182,21 @@ app.whenReady().then(() => {
     getWindow: () => win,
     obsRequest: () => (obs?.ready ? (type, data) => obs.request(type, data) : null)
   });
+  // Gaming PC helper (game-pc.cjs / game-pc.js): keeps the Steam overlay off stream on a 2-PC setup by covering the
+  // game in OBS while the overlay is open (game-cover.cjs).
+  require('./game-pc.cjs').start({
+    app,
+    ipcMain,
+    guard,
+    safeStorage,
+    dialog,
+    getWindow: () => win,
+    cover: async (on, s) => {
+      if (!obs?.ready || !obsControls) throw Error('OBS is not connected, so the game could not be covered.');
+      return obsControls.handle('game-cover', { on, hide: s.hide });
+    },
+    notify: event => win && !win.isDestroyed() && win.webContents.send('game-pc-event', event)
+  });
   // Connection test (connection-test.cjs / connection-test.js): Tools → Connection test.
   require('./connection-test.cjs').start({ ipcMain, guard });
   // Clips library (clips-library.cjs / clips-library.js): Tools → Clips library.

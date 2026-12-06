@@ -203,6 +203,32 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
           return { ok: true, data: { report: r.report, path: r.path, file: 'Stream report.txt' } };
         return { ok: true, data: {} };
       },
+      // Gaming PC helper: window.fakeGamePc holds the state.
+      gamePc: async input => {
+        calls.push({ gamePc: input.op });
+        const g = (window.fakeGamePc ||= {
+          enabled: false,
+          port: 18752,
+          paired: false,
+          addresses: ['192.168.1.20'],
+          helpers: [],
+          covered: false,
+          coverError: '',
+          lastChange: 0,
+          error: '',
+          settings: { modifier: 'shift', key: 'Tab', guide: true, hide: '', text: 'One moment…' },
+          keys: ['Tab', 'F1', 'F2'],
+          modifiers: ['none', 'shift', 'ctrl', 'alt']
+        });
+        if (input.op === 'enable') g.enabled = g.paired = true;
+        if (input.op === 'disable') g.enabled = false;
+        if (input.op === 'settings') g.settings = { ...g.settings, ...input.settings };
+        if (input.op === 'uncover') g.covered = false;
+        if (input.op === 'save-helper')
+          return { ok: true, data: { ...g, saved: 'E:\\UniversalCollab game helper' } };
+        return { ok: true, data: { ...g } };
+      },
+      onGamePc: callback => (window.gamePcEvent = callback),
       // Connection test: tests set window.fakeUpload ({ mbps } or { error }).
       connectionTest: async input => {
         calls.push({ connection: input.op });
@@ -280,6 +306,10 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
             },
             available: []
           };
+        if (op === 'game-cover-sources')
+          return { sources: ['Elgato 4K Pro', 'Webcam'], guess: 'Elgato 4K Pro' };
+        if (op === 'game-cover-setup') return { sceneName: window.fakeCurrent || 'Main', text: input.text };
+        if (op === 'game-cover') return { covered: input.on, how: 'cover' };
         if (op === 'start') {
           window.obsStreaming = true;
           return {};

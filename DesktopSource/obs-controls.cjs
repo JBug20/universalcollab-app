@@ -755,6 +755,14 @@ class OBSControls {
       return { bitrate: Math.round(kbps) };
     }
     if (op === 'vertical-info') return { ...(await this.verticalStatus()), page: VERTICAL_PAGE };
+    // Game cover (game-cover.cjs): the Steam overlay on a 2-PC setup, told by the gaming PC helper (game-pc.cjs).
+    if (op.startsWith('game-cover')) {
+      this.gameCover ||= new (require('./game-cover.cjs').GameCover)((t, d) => this.call(t, d));
+      if (op === 'game-cover') return this.gameCover.set(!!i.on, typeof i.hide === 'string' ? i.hide : '');
+      if (op === 'game-cover-setup') return this.gameCover.setup(i);
+      if (op === 'game-cover-sources') return this.gameCover.sources();
+      if (op === 'game-cover-state') return { covered: this.gameCover.on, how: this.gameCover.how || '' };
+    }
     // Live captions (captions.cjs, LocalVocal plugin).
     if (op.startsWith('captions-')) {
       this.captions ||= new (require('./captions.cjs').Captions)((t, d) => this.call(t, d));
