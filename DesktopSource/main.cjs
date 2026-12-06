@@ -598,7 +598,7 @@ app.whenReady().then(() => {
             if (r.canceled || !r.filePaths[0]) return { ok: true, data: { canceled: true } };
             directory = r.filePaths[0];
           }
-          directory = require('./record-folder.cjs').check(directory);
+          directory = await require('./record-folder.cjs').check(directory);
           await obsControls.handle('record-directory', { directory });
           return { ok: true, data: { directory } };
         }
@@ -619,8 +619,17 @@ app.whenReady().then(() => {
           const dir = (await obsControls.handle('settings').catch(() => null))?.record?.recordDirectory;
           return {
             ok: true,
-            data: { ...data, recordFolder: await require('./record-folder.cjs').status(dir) }
+            data: {
+              ...data,
+              recordFolder: await require('./record-folder.cjs').status(dir),
+              ...(await pcChecks(dir))
+            }
           };
+        }
+        // Checked when OBS connects (obs-ui.js): OBS plugins that did not load, and the recordings drive's health.
+        if (op === 'pc-checks') {
+          const dir = (await obsControls.handle('settings').catch(() => null))?.record?.recordDirectory;
+          return { ok: true, data: await pcChecks(dir) };
         }
         // Settings → OBS → Recording scene → Get Source Record: the plugin's page on obsproject.com.
         if (op === 'captions-page') {
@@ -1090,6 +1099,26 @@ app.whenReady().then(() => {
   });
   win.loadFile(home);
 });
+// OBS plugins that did not load (from the running OBS's newest log: the included OBS's or the user's own), and the
+// health of the drive recordings go to (drive-health.cjs). Neither ever takes long or throws.
+let driveHealth = null;
+async function pcChecks(recordDir) {
+  const diag = require('./obs-diagnose.cjs');
+  let plugins = [];
+  try {
+    const dir = diag.configDir({ bundledRoot: bundledOBS?.running ? bundledOBS.found?.root || '' : '' });
+    if (dir) plugins = diag.readFacts(dir).plugins || [];
+  } catch {}
+  driveHealth ||= require('./drive-health.cjs').create();
+  const drive = await Promise.race([
+    driveHealth(recordDir || app.getPath('videos')).catch(() => null),
+    new Promise(r => setTimeout(r, 25000, null))
+  ]);
+  return {
+    plugins: plugins.map(p => ({ ...p, text: diag.pluginText(p) })),
+    drive: drive && { drive: drive.drive, level: drive.level, text: drive.text }
+  };
+}
 // First start of the included OBS: add a Display Capture to the empty default scene so the
 // stream shows something straight away. Runs once (marker file in the OBS config folder).
 async function firstRunScene() {

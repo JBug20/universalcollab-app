@@ -6,20 +6,29 @@ const fs = require('node:fs'),
   path = require('node:path'),
   crypto = require('node:crypto');
 
-function check(dir) {
+async function check(dir, { timeout = 8000 } = {}) {
   const text = typeof dir === 'string' ? dir.trim() : '';
   if (!text) throw Error('Choose a folder for recordings.');
   if (text.length > 512 || /[\0<>"|?*]/.test(text.replace(/^[A-Za-z]:/, '')))
     throw Error('That is not a valid folder name.');
   if (!path.isAbsolute(text)) throw Error('Use a full folder path, for example D:\\Recordings.');
   const folder = path.resolve(text);
+  // Asynchronous and limited in time (slow-drive.cjs): a drive that is not answering is said, not waited for.
+  const { limit } = require('./slow-drive.cjs');
   try {
-    fs.mkdirSync(folder, { recursive: true });
-    if (!fs.statSync(folder).isDirectory()) throw Error('not a folder');
-    const probe = path.join(folder, '.uc-write-test-' + crypto.randomBytes(4).toString('hex'));
-    fs.writeFileSync(probe, '');
-    fs.rmSync(probe, { force: true });
+    await limit(
+      (async () => {
+        await fs.promises.mkdir(folder, { recursive: true });
+        if (!(await fs.promises.stat(folder)).isDirectory()) throw Error('not a folder');
+        const probe = path.join(folder, '.uc-write-test-' + crypto.randomBytes(4).toString('hex'));
+        await fs.promises.writeFile(probe, '');
+        await fs.promises.rm(probe, { force: true });
+      })(),
+      timeout,
+      folder
+    );
   } catch (e) {
+    if (e.code === 'ETIMEDOUT') throw Error(e.message + ' Choose another folder.');
     throw Error(
       'Recordings cannot be saved in ' +
         folder +

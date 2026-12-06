@@ -8,6 +8,52 @@ const fs = require('node:fs'),
   path = require('node:path'),
   { execFile } = require('node:child_process');
 
+// OBS's own modules: some normally fail on PCs without the matching hardware or software (e.g. QuickSync, AJA,
+// DeckLink), so only other plugins are reported as problems.
+const CORE = new Set(
+  (
+    'aja aja-output-ui coreaudio-encoder decklink decklink-captions decklink-output-ui enc-amf frontend-tools ' +
+    'image-source linux-alsa linux-capture linux-jack linux-pipewire linux-pulseaudio linux-v4l2 mac-avcapture ' +
+    'mac-capture mac-syphon mac-videotoolbox mac-virtualcam nv-filters obs-browser obs-ffmpeg obs-filters ' +
+    'obs-libfdk obs-nvenc obs-outputs obs-qsv11 obs-text obs-transitions obs-vst obs-webrtc obs-websocket obs-x264 ' +
+    'rtmp-services sndio text-freetype2 vlc-video win-capture win-dshow win-wasapi'
+  ).split(' ')
+);
+const moduleName = file =>
+  path.basename(String(file || '').replace(/\\/g, '/')).replace(/\.(dll|so|dylib)$/i, '');
+// Plugins OBS could not load, and why, from its log: [{ name, reason }]. reason: 'newer' (built for a newer OBS),
+// 'missing' (a file it needs is missing, e.g. a CUDA library), 'failed' (it started but stopped itself),
+// 'incompatible' (built for another OBS version), 'not-loaded'.
+function pluginProblems(text) {
+  const t = String(text || '');
+  const out = new Map();
+  const add = (file, reason, detail = '') => {
+    const name = moduleName(file);
+    if (!name || CORE.has(name.toLowerCase()) || out.has(name)) return;
+    out.set(name, { name, reason, ...(detail ? { detail: detail.trim().slice(0, 160) } : {}) });
+  };
+  for (const m of t.matchAll(/Module '([^']+)' compiled with newer libobs (\d+\.\d+)/g))
+    add(m[1], 'newer', m[2]);
+  for (const m of t.matchAll(/LoadLibrary failed for '([^']+)': ([^\r\n]*)/g)) add(m[1], 'missing', m[2]);
+  for (const m of t.matchAll(/Failed to load module file '([^']+)', incompatible version/g))
+    add(m[1], 'incompatible');
+  for (const m of t.matchAll(/Failed to initialize module '([^']+)'/g)) add(m[1], 'failed');
+  for (const m of t.matchAll(/Module '([^']+)' not loaded/g)) add(m[1], 'not-loaded');
+  return [...out.values()].slice(0, 10);
+}
+// One line per plugin problem, for the readiness check and the notice.
+function pluginText(p) {
+  const what = {
+    newer: `was made for a newer OBS (${p.detail || 'newer'}): update OBS, or get the version of the plugin for this OBS`,
+    missing:
+      'is missing a file it needs: reinstall it (for NVIDIA versions, check the graphics card driver is up to date)',
+    incompatible: 'does not match this OBS version: get the version of the plugin for this OBS',
+    failed: 'started but stopped itself, often because it is out of date: update it',
+    'not-loaded': 'could not be loaded: reinstall or update it'
+  }[p.reason];
+  return `The OBS plugin "${p.name}" ${what || 'did not load'}.`;
+}
+
 // What the latest OBS log says. Only the newest run counts (OBS writes one log file per run).
 function analyseLog(text) {
   const t = String(text || '');
@@ -22,7 +68,8 @@ function analyseLog(text) {
     wsLoaded: /\[obs-websocket\]/.test(t),
     modulesFailed: [...new Set(modules)].slice(0, 5),
     loaded: /==== Startup complete/.test(t),
-    shutDown: /==== Shutting down/.test(t)
+    shutDown: /==== Shutting down/.test(t),
+    plugins: pluginProblems(t)
   };
 }
 function newest(dir, test = () => true) {
@@ -282,4 +329,14 @@ async function diagnose({
   const d = { ...facts, ...more, bundled: !!bundledRoot, failure, expectedPort, windows };
   return { ...explain(d), facts: { ...d, logFile: facts.logFile ? path.basename(facts.logFile) : '' } };
 }
-module.exports = { analyseLog, readFacts, configDir, explain, diagnose, parseProcesses, inside };
+module.exports = {
+  pluginProblems,
+  pluginText,
+  analyseLog,
+  readFacts,
+  configDir,
+  explain,
+  diagnose,
+  parseProcesses,
+  inside
+};

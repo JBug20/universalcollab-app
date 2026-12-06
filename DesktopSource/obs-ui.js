@@ -339,6 +339,29 @@
     pauseButton.textContent = state?.record?.outputPaused ? 'Resume' : 'Pause';
     pauseButton.setAttribute('aria-pressed', String(!!state?.record?.outputPaused));
   }
+  // When OBS connects: OBS plugins that did not load and a recordings drive Windows reports a problem with, said in
+  // the notice line (each problem once per app start, not again on every reconnect). Check stream readiness lists them too.
+  const pcTold = new Set();
+  async function pcNotice() {
+    // Said a few seconds after connecting, so the usual start-up messages ("Connected.") do not cover it.
+    const [r] = await Promise.all([
+      call('pc-checks').catch(() => null),
+      new Promise(res => setTimeout(res, 4000))
+    ]);
+    if (!r) return;
+    const lines = [
+      ...(r.drive && (r.drive.level === 'bad' || r.drive.level === 'warn') ? [r.drive.text] : []),
+      ...(r.plugins || []).map(p => p.text)
+    ].filter(t => t && !pcTold.has(t));
+    if (!lines.length) return;
+    for (const t of lines) pcTold.add(t);
+    note(
+      lines.length === 1
+        ? lines[0]
+        : lines[0] + ` (and ${lines.length - 1} more: see Tools → Check stream readiness)`
+    );
+  }
+  window.obsPcNotice = pcNotice;
   function connection(value) {
     if (!value) {
       window.obsOutputs = null;
@@ -373,6 +396,7 @@
       if (value) {
         schedulePreview();
         void autoConfigure();
+        void pcNotice();
         // However OBS connected (OBS window, automatic reconnect, included OBS), load its video and recording
         // settings so Settings → OBS shows them.
         void settingsOnConnect();

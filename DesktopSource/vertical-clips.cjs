@@ -3,6 +3,7 @@
 // The conversion runs in a hidden window with its own private session (no network, no permissions, no Node), which
 // reads the clip and returns the result over a private ucclip:// address handled here. Only clips OBS reported
 // saving in this session can be converted, one at a time.
+const slow = require('./slow-drive.cjs');
 const fs = require('node:fs'),
   path = require('node:path'),
   crypto = require('node:crypto'),
@@ -118,7 +119,12 @@ exports.start = ({
     const job = m && jobs.get(m[2]);
     if (!job) return text(404, 'Not found');
     if (m[1] === 'clip' && req.method === 'GET') {
-      const size = fs.statSync(job.file).size;
+      let size;
+      try {
+        size = (await slow.limit(fs.promises.stat(job.file), 10000, path.dirname(job.file))).size;
+      } catch (e) {
+        return text(503, e.message);
+      }
       const r = range(req.headers.get('range'), size);
       const type = TYPES[path.extname(job.file).toLowerCase()] || 'application/octet-stream';
       if (r?.invalid)
@@ -141,7 +147,12 @@ exports.start = ({
       if (!data.length || data.length > 2 * 1024 ** 3)
         return text(400, 'The vertical copy is empty or too large.');
       const out = verticalName(job.file, ext);
-      fs.writeFileSync(out, data);
+      try {
+        await slow.limit(fs.promises.writeFile(out, data), 60000, path.dirname(out));
+      } catch (e) {
+        job.fail(Error(e.message));
+        return text(503, e.message);
+      }
       job.done({ path: out, file: path.basename(out) });
       return text(200, 'ok');
     }
@@ -217,7 +228,7 @@ exports.start = ({
     guard(e);
     try {
       const file = typeof input.file === 'string' ? input.file : '';
-      if (!file || !isClip(file) || !fs.existsSync(file)) throw Error('That clip is not available.');
+      if (!file || !isClip(file) || !(await slow.exists(file))) throw Error('That clip is not available.');
       const ext = path.extname(file).toLowerCase();
       if (!TYPES[ext])
         throw Error(

@@ -31,7 +31,8 @@ const LOG = {
     wsLoaded: true,
     modulesFailed: [],
     loaded: true,
-    shutDown: false
+    shutDown: false,
+    plugins: []
   });
   assert.equal(D.analyseLog(LOG.safe).safeMode, true);
   assert.match(D.analyseLog(LOG.listen).wsFailed, /Only one usage/);

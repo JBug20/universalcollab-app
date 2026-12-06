@@ -20,6 +20,36 @@ const { status } = require('../DesktopSource/record-folder.cjs');
     'readiness check is asynchronous'
   );
 
+  // The shared helper (slow-drive.cjs): gives up with a clear message; exists() is false rather than hanging.
+  const slow = require('../DesktopSource/slow-drive.cjs');
+  await assert.rejects(
+    slow.limit(new Promise(() => {}), 100, 'E:\\Recordings'),
+    e => e.code === 'ETIMEDOUT' && /E:\\Recordings is not answering/.test(e.message)
+  );
+  assert.equal(await slow.limit(Promise.resolve(7), 100, 'x'), 7);
+  assert.equal(await slow.exists(__filename), true);
+  assert.equal(await slow.exists(__filename + '.missing'), false);
+  // Everything that touches the recordings drive goes through it: no waiting (synchronous) calls left there.
+  const read = f => fs.readFileSync(path.join(__dirname, '../DesktopSource', f), 'utf8');
+  const sr = read('stream-reports.cjs');
+  const save = sr.slice(sr.indexOf("input.op === 'save'"), sr.indexOf("input.op === 'list'"));
+  assert.doesNotMatch(
+    save.slice(
+      0,
+      save.indexOf('fs.promises.mkdir(dir') > 0
+        ? save.indexOf('fs.promises.mkdir(dir')
+        : save.indexOf('mkdirSync(dir')
+    ),
+    /existsSync|writeFileSync\(file/
+  );
+  const vc = read('vertical-clips.cjs');
+  assert.doesNotMatch(vc, /statSync\(job\.file\)|writeFileSync\(out|existsSync\(file\)/);
+  const rf2 = read('record-folder.cjs');
+  assert.doesNotMatch(
+    rf2.slice(rf2.indexOf('async function check'), rf2.indexOf('async function status')),
+    /Sync\(/
+  );
+
   // A drive that never answers: the check gives up, the app stays responsive.
   let calls = 0;
   const hang = () => {

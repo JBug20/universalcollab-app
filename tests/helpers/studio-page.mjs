@@ -256,6 +256,8 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
           window.obsStreaming = false;
           return {};
         }
+        // Plugin and recordings drive checks (main.cjs pcChecks): tests set window.fakePcChecks.
+        if (op === 'pc-checks') return window.fakePcChecks || { plugins: [], drive: null };
         if (op === 'readiness')
           return (
             window.fakeReadiness || {

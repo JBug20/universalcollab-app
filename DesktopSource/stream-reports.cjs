@@ -46,10 +46,24 @@ exports.start = ({ app, ipcMain, guard, shell, recordingsFolder }) => {
         try {
           folder = (await recordingsFolder()) || '';
         } catch {}
-        if (!folder || !fs.existsSync(folder)) folder = path.join(app.getPath('videos'), 'UniversalCollab');
-        fs.mkdirSync(folder, { recursive: true });
-        const file = path.join(folder, fileName(input.report.startedAt));
-        fs.writeFileSync(file, input.text.replace(/\n/g, process.platform === 'win32' ? '\r\n' : '\n'));
+        // Never waits long on the recordings drive (slow-drive.cjs): if it is not answering, Videos/UniversalCollab.
+        const { limit, exists } = require('./slow-drive.cjs');
+        const fallback = path.join(app.getPath('videos'), 'UniversalCollab');
+        if (!folder || !(await exists(folder))) folder = fallback;
+        const body = input.text.replace(/\n/g, process.platform === 'win32' ? '\r\n' : '\n');
+        const write = async where => {
+          await limit(fs.promises.mkdir(where, { recursive: true }), 8000, where);
+          const f = path.join(where, fileName(input.report.startedAt));
+          await limit(fs.promises.writeFile(f, body), 8000, where);
+          return f;
+        };
+        let file;
+        try {
+          file = await write(folder);
+        } catch (err) {
+          if (folder === fallback) throw err;
+          file = await write(fallback);
+        }
         fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(
           path.join(dir, input.report.id + '.json'),

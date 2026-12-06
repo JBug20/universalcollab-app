@@ -94,6 +94,13 @@ function recording(i) {
 // OBS, recorded at the same time as the normal recording. Controlled through obs-websocket vendor requests.
 const VERTICAL = 'aitum-vertical-canvas';
 const VERTICAL_PAGE = 'https://obsproject.com/forum/resources/aitum-vertical.1715/';
+// Should the recording-scene filter be made afresh (see sceneStart)? Only while it is not recording, and only for the
+// choices Source Record does not switch to or from correctly: "only the scene's sources" (0) and "All tracks" (-1).
+function rebuildFilter(current = {}, audio) {
+  if (Number(current.record_mode) && Number(current.record_mode) !== 0) return false;
+  const now = current.different_audio ? (Number.isInteger(current.audio_track) ? current.audio_track : 1) : 0;
+  return audio <= 0 || now <= 0;
+}
 class OBSControls {
   constructor(link) {
     this.link = link;
@@ -359,6 +366,19 @@ class OBSControls {
         if (e.obsCode === 607) throw Error(SOURCE_RECORD_MISSING);
         throw e;
       }
+    else if (rebuildFilter(f.filterSettings, audio) && this.available.has('RemoveSourceFilter'))
+      // Source Record 0.4.x only rebuilds its sound when a recording starts, and does not switch between "only the
+      // scene's sources" (0) and "All tracks" (-1) correctly: Tracks 2–6 then stay silent (or 0 records every OBS
+      // track) until OBS restarts. A new filter always starts right, so for those two choices it is made afresh,
+      // keeping the filter's other settings (format, encoder, …).
+      await this.call('RemoveSourceFilter', { sourceName: scene, filterName: SCENE_FILTER }).then(() =>
+        this.call('CreateSourceFilter', {
+          sourceName: scene,
+          filterName: SCENE_FILTER,
+          filterKind: SOURCE_RECORD,
+          filterSettings: { ...(f.filterSettings || {}), ...filterSettings }
+        })
+      );
     else
       await this.call('SetSourceFilterSettings', {
         sourceName: scene,
@@ -870,6 +890,7 @@ class OBSControls {
   }
 }
 module.exports = {
+  rebuildFilter,
   OBSControls,
   SCENE_FILTER,
   SOURCE_RECORD_PAGE,

@@ -66,6 +66,11 @@
       if (d.replay?.supported && !d.replay.enabled)
         add('warn', 'Clip will not work: turn on OBS → Settings → Output → Replay Buffer.');
       else if (d.replay?.enabled) add('ok', 'Clip is ready (OBS replay buffer on).');
+      // OBS plugins that did not load (obs-diagnose.cjs) and the recordings drive's health (drive-health.cjs).
+      for (const p of d.plugins || []) add('warn', p.text);
+      if (d.drive?.level === 'bad' || d.drive?.level === 'warn')
+        add(d.drive.level === 'bad' && f.autoRecord ? 'block' : 'warn', d.drive.text);
+      else if (d.drive?.level === 'ok') add('ok', d.drive.text);
       const rf = d.recordFolder;
       if (rf && !rf.ok)
         add(
