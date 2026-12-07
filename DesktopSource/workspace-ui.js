@@ -467,6 +467,7 @@
     if (!window.onboardingActive) note(e.detail);
   });
   const accountDialog = dialog('accountActions', 'Connected account');
+  const kickInfo = dialog('kickInfoWindow', 'Kick title & category');
   window.addEventListener('manage-platform', e => {
     const p = e.detail;
     accountDialog.querySelectorAll('.account-action').forEach(n => n.remove());
@@ -477,10 +478,20 @@
       ...(p === 'kick'
         ? [
             btn('Title & category…', 'Edit the Kick stream title and category', () => {
+              // Its own window: the connection details area is not shown in this layout.
+              if (!kickInfo.contains($('tab-kick'))) {
+                kickInfo.append($('tab-kick'));
+                // Its heading, the account card (Connections covers it; its buttons stay, other code uses them)
+                // and the "Close kick settings" button are not needed in the window.
+                for (const n of $('tab-kick').querySelectorAll(
+                  ':scope > h1, :scope > .card, :scope > button'
+                ))
+                  n.hidden = true;
+              }
               $('tab-kick').hidden = false;
               accountDialog.close();
+              open('kickInfoWindow');
               $('kickReload').click();
-              $('tab-kick').scrollIntoView({ block: 'nearest' });
             })
           ]
         : []),

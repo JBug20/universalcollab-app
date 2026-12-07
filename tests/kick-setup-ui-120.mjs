@@ -69,9 +69,37 @@ try {
   await page.locator('#linkKick').click();
   await page.waitForFunction(() => window.kickConnects === 1);
   assert.equal(await page.evaluate(() => document.getElementById('applicationConnections').open), false);
+  // Connected: Kick · Connected → Title & category… opens its own window (the connection details area is hidden in
+  // this layout), loads, searches, saves.
+  await page.evaluate(() => {
+    const real = window.relayDesktop.platform;
+    window.relayDesktop.platform = async (op, i) =>
+      op === 'kick-info'
+        ? { title: 'Old', categoryId: '15', categoryName: 'Just Chatting', slug: 'x', live: false }
+        : op === 'kick-categories'
+          ? [{ id: '9', name: 'Minecraft' }]
+          : op === 'kick-save'
+            ? ((window.kickSaved = i), { title: i.title })
+            : real(op, i);
+    document.getElementById('kickTools').disabled = false;
+    window.dispatchEvent(new CustomEvent('manage-platform', { detail: 'kick' }));
+  });
+  await page.getByText('Title & category…').click();
+  await page.waitForFunction(() => document.getElementById('kickTitle').value === 'Old');
+  assert.equal(await page.locator('#kickInfoWindow').isVisible(), true);
+  assert.equal(await page.locator('#kickTitle').isVisible(), true);
+  await page.locator('#kickTitle').fill('New title');
+  await page.locator('#kickCategoryQuery').fill('mine');
+  await page.locator('#kickCategorySearch button').click();
+  await page.waitForFunction(() => [...kickCategory.options].some(o => o.value === '9'));
+  await page.locator('#kickCategory').selectOption('9');
+  await page.locator('#kickSave').click();
+  await page.waitForFunction(() => window.kickSaved);
+  assert.deepEqual(await page.evaluate(() => window.kickSaved), { title: 'New title', categoryId: '9' });
+  assert(await page.evaluate(() => !!document.getElementById('kickConnect')), 'account buttons kept');
   assert.deepEqual(errors, []);
   console.log(
-    'PASS Kick setup: opens when not set up or a sign-in did not finish (waiting one cancelled), else signs in.'
+    'PASS Kick setup: opens when not set up or a sign-in did not finish (waiting one cancelled), else signs in; Title & category window.'
   );
 } finally {
   await browser.close();
