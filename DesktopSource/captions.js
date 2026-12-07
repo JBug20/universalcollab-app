@@ -284,11 +284,40 @@
     transcriptLabel.prepend(transcript);
     const setupButton = btn('Set up captions in OBS', () => setup(), 'captionsSetup');
     const onButton = btn('Captions on', () => run(() => set(!info?.on)), 'captionsOnOff');
+    const resetButton = btn('Reset (catch up)', () => run(() => reset()), 'captionsReset');
+    resetButton.title =
+      "Captions lagging behind? This empties LocalVocal's queue so they start again from now.";
+    // Automatic reset: every N minutes while captions are on (0 = never). A reset loses the words of that moment.
+    const AUTO_KEY = 'uc-captions-auto-reset';
+    const autoReset = el('select');
+    autoReset.id = 'captionsAutoReset';
+    for (const [v, t] of [
+      ['0', 'Never'],
+      ['5', 'Every 5 minutes'],
+      ['10', 'Every 10 minutes'],
+      ['15', 'Every 15 minutes'],
+      ['30', 'Every 30 minutes']
+    ]) {
+      const o = el('option', t);
+      o.value = v;
+      autoReset.append(o);
+    }
+    try {
+      autoReset.value = localStorage.getItem(AUTO_KEY) || '0';
+    } catch {}
+    autoReset.onchange = () => {
+      try {
+        localStorage.setItem(AUTO_KEY, autoReset.value);
+      } catch {}
+      lastAuto = Date.now();
+    };
+    const autoLabel = el('label', 'Reset automatically ');
+    autoLabel.append(autoReset);
     const sceneButton = btn('Add captions to this scene', () => run(addToScene), 'captionsAddScene');
     const getButton = btn('Get LocalVocal', () => run(() => obs('captions-page')), 'captionsGet');
     const checkButton = btn('Check again', () => refresh(), 'captionsCheck');
     const row1 = el('div', null, 'assist-actions');
-    row1.append(setupButton, onButton, sceneButton);
+    row1.append(setupButton, onButton, resetButton, sceneButton);
     const row2 = el('div', null, 'assist-actions');
     const showObs = btn(
       'Show OBS window',
@@ -325,6 +354,12 @@
         'hint'
       ),
       row1,
+      autoLabel,
+      el(
+        'p',
+        'Captions lagging further and further behind your voice? LocalVocal cannot keep up with the chosen speed and accuracy on this PC: Reset (catch up) starts them again from now, and Fast stops it happening (Accurate is several times slower). Reset automatically does the same every few minutes while captions are on (the words of that moment are lost). There is also a keyboard shortcut for it (Tools → Keyboard shortcuts).',
+        'hint'
+      ),
       lookBox,
       status,
       row2
@@ -371,6 +406,7 @@
           .catch(() => fillLook({}));
       }
       onButton.disabled = sceneButton.disabled = !i?.setUp;
+      resetButton.disabled = !i?.setUp || !i?.on;
       setupButton.disabled = !window.obsConnected || i?.installed === false || !names.length;
     }
     async function refresh() {
@@ -424,6 +460,19 @@
       const r = await obs(on ? 'captions-on' : 'captions-off');
       return r.on ? 'Captions on.' : 'Captions off.';
     }
+    async function reset() {
+      await obs('captions-reset');
+      lastAuto = Date.now();
+      return 'Captions reset: they start again from what you say now.';
+    }
+    // The automatic reset runs whether this window is open or not.
+    let lastAuto = Date.now();
+    setInterval(async () => {
+      const minutes = Number(autoReset.value) || 0;
+      if (!minutes || !window.obsConnected || busy || Date.now() - lastAuto < minutes * 60000) return;
+      lastAuto = Date.now();
+      await obs('captions-reset').catch(() => {}); // captions off or not set up: nothing to do
+    }, 15000);
     async function addToScene() {
       const r = await obs('captions-add-scene');
       return r.added
@@ -474,6 +523,10 @@
     }, 1000);
 
     window.liveCaptions = {
+      reset: async () => {
+        if (!window.obsConnected) throw Error('Connect OBS in Settings → OBS first.');
+        return reset();
+      },
       toggle: async () => {
         if (!window.obsConnected) throw Error('Connect OBS in Settings → OBS first.');
         const r = await obs('captions-toggle');

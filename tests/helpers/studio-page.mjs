@@ -358,6 +358,11 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
             c.on = op === 'captions-toggle' ? !c.on : op === 'captions-on';
             return { on: c.on, mic: c.mic };
           }
+          if (op === 'captions-reset') {
+            if (!c.on) throw Error('Captions are off, so there is nothing to reset.');
+            c.resets = (c.resets || 0) + 1;
+            return { on: true, mic: c.mic, reset: true };
+          }
           if (op === 'captions-add-scene') return { scene: 'Main', added: true };
           if (op === 'captions-style')
             return {

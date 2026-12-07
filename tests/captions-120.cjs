@@ -262,8 +262,20 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
     o.texts[C.TEXT].text = 'hello chat';
     const lv = await c.handle('captions-live', {});
     assert.deepEqual([lv.text, lv.translated], ['hello chat', 'bonjour le chat']);
+    // Reset (catch up): the filter goes off (text cleared) and on again, so LocalVocal's queue is emptied.
+    o.texts[C.TEXT].text = 'words from a minute ago';
+    const before = o.calls.length;
+    assert.deepEqual(await c.handle('captions-reset', {}), { on: true, mic: 'Mic/Aux', reset: true });
+    const switched = o.calls
+      .slice(before)
+      .filter(([t]) => t === 'SetSourceFilterEnabled')
+      .map(([, d]) => d.filterEnabled);
+    assert.deepEqual(switched, [false, true]);
+    assert.equal(o.texts[C.TEXT].text, '', 'the old words are cleared');
+    assert.equal(o.filters.get('Mic/Aux').filterEnabled, true);
     await c.handle('captions-off', {});
     assert.deepEqual([o.texts[C.TEXT].text, o.texts[C.TRANSLATED].text], ['', '']);
+    await assert.rejects(c.handle('captions-reset', {}), /Captions are off, so there is nothing to reset/);
     await c.handle('captions-style-set', { color: '#00ffff' });
     assert.equal(o.texts[C.TRANSLATED].color, 0xffff00, 'the translated line has the same look');
     o.setProgram('Chatting');

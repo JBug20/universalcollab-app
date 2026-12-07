@@ -449,6 +449,18 @@ class Captions {
         );
     return { on: !!on, mic };
   }
+  // Reset (catch up): when LocalVocal cannot keep up with speech, its queue grows and the captions fall further and
+  // further behind. Switching its filter off and on empties the queue; the text on screen is cleared meanwhile.
+  async reset() {
+    const mic = this.where || (await this.info()).mic;
+    if (!mic) throw Error('Set up live captions first (Tools → Live captions).');
+    if (!(await this.filterOn(mic))?.filterEnabled)
+      throw Error('Captions are off, so there is nothing to reset.');
+    await this.set(false);
+    await new Promise(r => setTimeout(r, 400));
+    await this.call('SetSourceFilterEnabled', { sourceName: mic, filterName: FILTER, filterEnabled: true });
+    return { on: true, mic, reset: true };
+  }
   // What the captions say right now, for Tools → Live captions: the text LocalVocal last wrote, whether captions
   // are on, and whether the microphone is muted in OBS (LocalVocal does not listen to a muted microphone).
   async live() {

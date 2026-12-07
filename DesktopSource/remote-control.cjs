@@ -16,6 +16,7 @@ const ACTIONS = new Set([
   'record-pause',
   'marker',
   'captions',
+  'captions-reset',
   'brb',
   'clip',
   'end-relay',

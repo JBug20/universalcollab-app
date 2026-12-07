@@ -813,6 +813,7 @@ class OBSControls {
       if (op === 'captions-on') return this.captions.set(true);
       if (op === 'captions-off') return this.captions.set(false);
       if (op === 'captions-toggle') return this.captions.toggle();
+      if (op === 'captions-reset') return this.captions.reset();
       if (op === 'captions-add-scene') return this.captions.addToScene();
       if (op === 'captions-live') return this.captions.live();
       if (op === 'captions-style') return this.captions.getStyle();

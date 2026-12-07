@@ -49,6 +49,20 @@ try {
   await page.locator('#captionsOnOff').click();
   await page.waitForFunction(() => /Captions are on/.test(captionsState.textContent));
   assert.equal(await page.locator('#captionsOnOff').textContent(), 'Captions off');
+  // Reset (catch up): button, shortcut / Stream Deck action, remembered automatic choice.
+  await page.locator('#captionsReset').click();
+  await page.waitForFunction(() => window.fakeCaptions.resets === 1);
+  assert.match(
+    await page
+      .locator('#captionsStatus, .captions-status, [role=status]')
+      .allTextContents()
+      .then(t => t.join(' ')),
+    /Captions reset/
+  );
+  assert.match(await page.evaluate(() => window.runControlAction('captions-reset')), /Captions reset/);
+  assert.equal(await page.evaluate(() => window.fakeCaptions.resets), 2);
+  await page.locator('#captionsAutoReset').selectOption('10');
+  assert.equal(await page.evaluate(() => localStorage.getItem('uc-captions-auto-reset')), '10');
   await page.locator('#captionsOnOff').click();
   await page.waitForFunction(() => /Captions are off/.test(captionsState.textContent));
   // Captions now: the words as they appear, a muted mic, and nothing heard yet.

@@ -178,6 +178,7 @@ You need:
 - [ ] Ctrl+Alt+L (Tools → Keyboard shortcuts on) and the phone remote's Captions action switch captions on and off.
 - [ ] Balanced / Accurate: OBS downloads the model the first time (OBS shows the download), then captions work.
 - [ ] Save a transcript: after a recording, an .srt named like the recording is in the recordings folder.
+- [ ] **Reset (catch up)**: with Accurate, talk for a few minutes until the captions lag behind; Reset (catch up) clears the old words and the captions follow your voice again. Reset automatically (every 5 minutes) does the same by itself while captions are on. The "Reset live captions" keyboard shortcut (Tools → Keyboard shortcuts) works too.
 - [ ] OBS → Stats with captions on (Fast): no "Encoding overloaded" and no rising missed/skipped frames.
 - [ ] **Translation** (Tools → Live captions → Translation): choose Spanish, Set up captions in OBS: a second line "UniversalCollab captions (translated)" appears above the captions with the Spanish words; English (Whisper) shows English when you speak another language; Off removes the translated line's text. The first time, OBS downloads the translation model (about 500 MB).
 
