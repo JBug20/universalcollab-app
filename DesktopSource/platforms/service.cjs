@@ -516,7 +516,7 @@ class PlatformService {
           scope: KICK_SCOPES.join(' '),
           code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'),
           code_challenge_method: 'S256'
-        })
+        }).replace(/\+/g, '%20')
     );
   }
   async youtubeAuth(job) {

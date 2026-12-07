@@ -76,10 +76,20 @@
   ])
     $(id).onclick = () => {
       if (accountState?.accounts[p]) window.dispatchEvent(new CustomEvent('manage-platform', { detail: p }));
-      else if (p === 'kick' && !accountState?.configured?.kick) {
+      else if (
+        p === 'kick' &&
+        (!accountState?.configured?.kick || ['error', 'waiting'].includes(accountState?.auth?.kick?.status))
+      ) {
+        // Not set up yet, or the last sign-in did not finish (often app details that do not match the Kick app; a
+        // sign-in Kick refuses never comes back here, so clicking again cancels it): the Kick setup opens so the
+        // details can be corrected.
+        if (accountState?.auth?.kick?.status === 'waiting') $('kickCancel').click();
         window.openApplicationConnections?.();
-        $('linkFeedback').textContent =
-          'Kick sign-in needs your own Kick app once: fill in Kick under Application connections, then click Kick again.';
+        $('linkFeedback').textContent = accountState?.configured?.kick
+          ? 'The Kick sign-in did not finish' +
+            (accountState.auth.kick.error ? ' (' + accountState.auth.kick.error + ')' : '') +
+            '. Check the Client ID, Client Secret and Redirect URL match your Kick app, save, then click Kick again.'
+          : 'Kick sign-in needs your own Kick app once: fill in Kick under Application connections, then click Kick again.';
       } else $(p + 'Connect').click();
     };
   $('connectionDetails').append($('platformNotice')); // login/API notices stay next to connections

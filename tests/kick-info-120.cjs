@@ -151,6 +151,7 @@ const response = (data = {}, status = 200) => ({
     assert.equal(a.searchParams.get('response_type'), 'code');
     assert.equal(a.searchParams.get('redirect_uri'), redirect);
     assert.equal(a.searchParams.get('scope'), 'user:read channel:read channel:write');
+    assert.match(opened[0], /scope=user%3Aread%20channel%3Aread%20channel%3Awrite/, 'spaces as %20');
     assert.equal(a.searchParams.get('code_challenge_method'), 'S256');
     assert(!opened[0].includes('KICK_SECRET'), 'the secret never goes to the browser');
     const state = a.searchParams.get('state');
