@@ -195,6 +195,10 @@ You need:
 - [ ] In a Steam game on the gaming PC: Shift+Tab covers the game on stream before the overlay shows on the capture; Shift+Tab or Esc shows it again. The controller Guide button does the same. Shift+Tab on the desktop or in a browser does nothing. A scene without the cover: the Elgato source is hidden instead.
 - [ ] Close the helper window while the overlay is open: the game is shown again after about 10 s. Uncover now works. Changing the key in UniversalCollab: the helper reconnects and uses the new key.
 
+## 6b6. Editing the stream info while live
+
+- [ ] While live (prepared with Twitch, YouTube and Kick): Stream controls → ⋯ → **Edit title & category (live)** opens the stream form without Create & prepare. Change the title and the game (the search fills the Kick category too), press Update platform info: "Twitch: updated · YouTube: updated · Kick: updated", and each platform shows the new title within a minute.
+
 ## 6b5. Kick stream information (Connections → Kick)
 
 - [ ] On kick.com → Settings → Developer: create an app with the redirect URL `http://localhost:18754/kick/callback` and the scopes to read user and channel information and to write channel information.

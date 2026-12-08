@@ -438,8 +438,19 @@
     draftId = crypto.randomUUID();
     readyId = '';
     $('productionForm').hidden = false;
+    $('prepareStream').hidden = false;
     say('Choose destinations and metadata, then create the stream.');
     saveDraft();
+  };
+  // Mid-stream: the same form, on the stream already prepared (its YouTube broadcast), with only Update platform
+  // info: the title, description, Twitch game and Kick category change on every connected platform while live.
+  window.editStreamInfo = () => {
+    $('productionForm').hidden = false;
+    $('prepareStream').hidden = true;
+    say(
+      'Change the title, description, game or category, then press Update platform info. Twitch, YouTube and Kick update while you are live.'
+    );
+    window.dispatchEvent(new Event('edit-stream-info'));
   };
   $('productionSync').onchange = () => {
     $('productionOverrides').hidden = $('productionSync').checked;

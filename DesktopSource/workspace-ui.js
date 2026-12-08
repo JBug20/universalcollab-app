@@ -758,8 +758,10 @@
   document.body.append($('moderationConfirm'));
   $('newStream').addEventListener('click', () => open('prepareStreamWindow'));
   window.addEventListener('stream-prepared', () => $('prepareStreamWindow').close());
+  window.addEventListener('edit-stream-info', () => open('prepareStreamWindow'));
   const more = btn('⋯', 'More stream controls', e =>
     contextMenu(e, [
+      ['Edit title & category (live)', () => window.editStreamInfo?.()],
       ['Past streams', () => open('streamHistoryWindow')],
       ['Check readiness', () => $('readinessCheck').click()],
       ['Allow next broadcast', () => $('allow').click(), !connected],
