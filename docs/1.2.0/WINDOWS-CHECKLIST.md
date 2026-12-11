@@ -168,6 +168,8 @@ You need:
 - [ ] A new relay broadcast puts the "this stream" counts back to 0; the latest follower etc. stay, also after restarting the app.
 - [ ] Choose folder… moves the files; Add to OBS then uses the new folder.
 
+- [ ] **Follower totals** (Tools → Stream labels → Follower totals): with Twitch, YouTube and Kick connected, "Twitch followers", "YouTube subscribers", "Kick followers" and "Followers (all platforms)" show only the number within a minute of opening UniversalCollab, and match the platforms (YouTube rounds its count). Add to OBS shows the number in a Text source; a new follow is counted within about a minute.
+
 ## 6b3. Live captions (Tools → Live captions, LocalVocal plugin)
 
 - [ ] Without LocalVocal: the window says it is not installed and offers Get LocalVocal.

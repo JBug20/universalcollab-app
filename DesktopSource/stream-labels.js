@@ -24,7 +24,12 @@
     ['session_followers', 'session', 'Followers this stream (names)', '{list}'],
     ['session_subscribers', 'session', 'Subscribers this stream (names)', '{list}'],
     ['session_top_tip', 'session', 'Biggest tip this stream', '{name} ({amount})'],
-    ['session_top_cheerer', 'session', 'Top cheerer this stream', '{name} ({amount})']
+    ['session_top_cheerer', 'session', 'Top cheerer this stream', '{name} ({amount})'],
+    // Totals read from the platforms (only the number by default).
+    ['followers_total', 'totals', 'Followers (all platforms)', '{count}'],
+    ['followers_twitch', 'totals', 'Twitch followers', '{count}'],
+    ['subscribers_youtube', 'totals', 'YouTube subscribers', '{count}'],
+    ['followers_kick', 'totals', 'Kick followers', '{count}']
   ];
   const IDS = LABELS.map(l => l[0]);
 
@@ -159,6 +164,14 @@
     one('session_top_tip', s.topTip);
     const top = Object.entries(s.cheerers || {}).sort((a, b) => b[1] - a[1])[0];
     one('session_top_cheerer', top && { name: top[0], amount: top[1] + ' bits', count: String(top[1]) });
+    // Follower totals: a platform without a number (not connected) is left out of the total.
+    const t = state.totals || {};
+    const n = v => (Number.isFinite(v) ? { count: String(v) } : null);
+    const known = ['twitch', 'youtube', 'kick'].map(p => t[p]).filter(Number.isFinite);
+    one('followers_total', known.length ? { count: String(known.reduce((a, b) => a + b, 0)) } : null);
+    one('followers_twitch', n(t.twitch));
+    one('subscribers_youtube', n(t.youtube));
+    one('followers_kick', n(t.kick));
     return out;
   }
 
@@ -226,6 +239,20 @@
       if (settings.autoReset && wasLive === false && live) newStream();
       if (typeof connected !== 'undefined' && connected) wasLive = live;
     }, 1000);
+    // Follower totals from the platforms, every minute (and soon after start).
+    async function refreshTotals() {
+      if (!settings.on || !bridge.platform) return;
+      try {
+        const t = await bridge.platform('follower-counts');
+        if (!t) return;
+        state.totals = { twitch: t.twitch, youtube: t.youtube, kick: t.kick, at: Date.now() };
+        persist();
+        write();
+      } catch {}
+    }
+    window.streamLabelTotals = refreshTotals;
+    setTimeout(refreshTotals, 5000);
+    setInterval(refreshTotals, 60000);
     function newStream() {
       state.session = newSession();
       persist();
@@ -324,6 +351,8 @@
     for (const [id, g] of LABELS) if (g === 'latest') table.append(rows[id].row);
     table.append(el('h3', 'This stream'));
     for (const [id, g] of LABELS) if (g === 'session') table.append(rows[id].row);
+    table.append(el('h3', 'Follower totals (from the platforms, every minute)'));
+    for (const [id, g] of LABELS) if (g === 'totals') table.append(rows[id].row);
     const bottom = el('div', null, 'assist-actions');
     bottom.append(
       btn('Start a new stream', () => {
@@ -344,7 +373,7 @@
       el('h2', 'Stream labels'),
       el(
         'p',
-        'Text files OBS can show, like Streamlabs Stream Labels, for Twitch, YouTube, Kick and Streamlabs tips together. Add to OBS makes a Text source that reads the file; change its font and colour in OBS. Formats can use {name}, {amount}, {platform}, {count}, {list} and {title}. Events come from Stream Assist while it runs.',
+        'Text files OBS can show, like Streamlabs Stream Labels, for Twitch, YouTube, Kick and Streamlabs tips together. Add to OBS makes a Text source that reads the file; change its font and colour in OBS. Formats can use {name}, {amount}, {platform}, {count}, {list} and {title}. Events come from Stream Assist while it runs. Follower totals come from your connected Twitch, YouTube and Kick accounts (YouTube rounds its subscriber count).',
         'hint'
       ),
       folder,

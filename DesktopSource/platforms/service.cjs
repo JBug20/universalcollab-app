@@ -699,6 +699,32 @@ class PlatformService {
     });
     return this.kickInfo();
   }
+  // Follower totals for the stream labels (stream-labels.js): Twitch followers, YouTube subscribers (YouTube rounds
+  // them to 3 significant figures) and Kick followers when Kick's channel answer has a count. null where the account
+  // is not connected or the number is not available.
+  async followerCounts() {
+    const out = { twitch: null, youtube: null, kick: null };
+    const num = v =>
+      v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
+    if (this.db.accounts.twitch)
+      try {
+        const a = this.account('twitch');
+        out.twitch = num(
+          (await this.api('twitch', 'channels/followers?' + qs({ broadcaster_id: a.id, first: 1 }))).total
+        );
+      } catch {}
+    if (this.db.accounts.youtube)
+      try {
+        const s = (await this.api('youtube', 'channels?part=statistics&mine=true')).items?.[0]?.statistics;
+        out.youtube = s && !s.hiddenSubscriberCount ? num(s.subscriberCount) : null;
+      } catch {}
+    if (this.db.accounts.kick)
+      try {
+        const c = (await this.api('kick', 'v1/channels')).data?.[0] || {};
+        out.kick = num(c.followers_count ?? c.follower_count ?? c.followersCount ?? c.followers?.count);
+      } catch {}
+    return out;
+  }
   async broadcasts() {
     const r = await this.api(
       'youtube',
@@ -1059,6 +1085,8 @@ class PlatformService {
         return this.categories(input.query);
       case 'twitch-save':
         return this.updateTwitch(input);
+      case 'follower-counts':
+        return this.followerCounts();
       case 'kick-info':
         return this.kickInfo();
       case 'kick-categories':

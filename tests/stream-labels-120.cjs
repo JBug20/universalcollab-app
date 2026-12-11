@@ -156,6 +156,14 @@ const { create, sourceName } = require('../DesktopSource/stream-labels.cjs');
     await labels.addToOBS(request, { id: 'latest_follower', title: 'Latest follower' });
     assert(calls.some(([t, d]) => t === 'SetInputSettings' && d.inputName === 'Label: Latest follower'));
     assert(calls.some(([t, d]) => t === 'CreateSceneItem' && d.sceneName === 'Live'));
+    // The follower totals are added the same way (only the number in the file).
+    exists = false;
+    const t = await labels.addToOBS(request, { id: 'followers_total', title: 'Followers (all platforms)' });
+    assert.deepEqual([t.source, t.scene], ['Label: Followers (all platforms)', 'Live']);
+    assert.equal(
+      calls.filter(([k]) => k === 'CreateInput').at(-1)[1].inputSettings.file,
+      path.join(other, 'followers_total.txt')
+    );
     // Linux / macOS OBS: the FreeType text source.
     calls.length = 0;
     exists = false;
