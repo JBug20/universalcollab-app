@@ -290,7 +290,13 @@ function fakeOBS({ kinds = ['source_record_filter'], kindList = true } = {}) {
         ? {}
         : orig(t, d))(o.link.request);
     const rd = await c.readiness({ recordScene: 'Recording', recordWhat: 'scene' });
-    assert.deepEqual(rd.sceneRecord, { scene: 'Recording', exists: true, installed: true, program: false });
+    assert.deepEqual(rd.sceneRecord, {
+      scene: 'Recording',
+      exists: true,
+      installed: true,
+      program: false,
+      divisor: 1
+    });
     assert.equal((await c.readiness({})).sceneRecord, null);
   }
 

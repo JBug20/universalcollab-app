@@ -6,6 +6,91 @@
   const GB = 1073741824;
   const size = b => (b >= GB ? (b / GB).toFixed(1) + ' GB' : Math.round(b / 1048576) + ' MB');
 
+  // Load check: the videos OBS encodes at once while live, from the readiness facts. Each is { what, w, h, fps };
+  // mpx is the total in megapixels a second. A setup that streamed smoothly (1440p60 stream, 1440p60 recording
+  // scene and a vertical recording on one NVENC chip) is about 570; at 120 fps the same setup (about 1130) made
+  // the encoder skip almost half the frames.
+  const HEAVY_MPX = 800;
+  function load(d, autoRecord) {
+    const v = d?.video;
+    if (!v?.outputWidth || !v.fpsDenominator) return null;
+    const fps = v.fpsNumerator / v.fpsDenominator;
+    const bw = v.baseWidth || v.outputWidth,
+      bh = v.baseHeight || v.outputHeight;
+    const enc = [{ what: 'stream', w: v.outputWidth, h: v.outputHeight, fps }];
+    const sr = d.sceneRecord;
+    const scene = !!(sr?.exists && sr.installed !== false);
+    if (scene) enc.push({ what: 'recording scene', w: bw, h: bh, fps: fps / (sr.divisor || 1) });
+    // The recording (and in Advanced, the replay buffer with it) only adds an encode with an encoder of its own.
+    const mainRecording = (d.recording || autoRecord) && (!scene || sr.program);
+    if (d.recShared === false && (mainRecording || d.replay?.enabled))
+      enc.push({
+        what:
+          mainRecording && d.replay?.enabled
+            ? 'recording and replay buffer'
+            : mainRecording
+              ? 'recording'
+              : 'replay buffer',
+        w: v.outputWidth,
+        h: v.outputHeight,
+        fps,
+        own: true
+      });
+    const vr = d.verticalRecord;
+    if (vr?.installed && vr.canvas) enc.push({ what: 'vertical recording', w: 1080, h: 1920, fps });
+    const mpx = enc.reduce((t, e) => t + (e.w * e.h * e.fps) / 1e6, 0);
+    return { fps, enc, mpx, base: { w: bw, h: bh } };
+  }
+  const num = n => Math.round(n * 100) / 100;
+  function loadChecks(d, autoRecord, add) {
+    const L = load(d, autoRecord);
+    if (!L) return;
+    const list = L.enc.map(e => `${e.what} ${e.w}×${e.h} at ${num(e.fps)} fps`).join('; ');
+    const many = L.enc.length;
+    const what =
+      many === 1
+        ? 'while live, OBS encodes 1 video'
+        : `streaming and recording, OBS encodes ${many} videos at once`;
+    if (L.mpx >= HEAVY_MPX)
+      add(
+        'warn',
+        `Heavy load: ${what} (${list}), about ${Math.round(L.mpx)} megapixels a second. One GPU encoder may not keep up and the stream would stutter. ` +
+          (L.fps > 60.5
+            ? 'Going back to 60 fps halves it.'
+            : 'Use a lower resolution or frame rate, or record fewer versions at once.')
+      );
+    else
+      add(
+        'info',
+        `${what[0].toUpperCase() + what.slice(1)}: ${list} (about ${Math.round(L.mpx)} megapixels a second).`
+      );
+    if (L.fps > 60.5 && many > 1 && L.mpx < HEAVY_MPX)
+      add(
+        'warn',
+        `OBS runs at ${num(L.fps)} fps with ${many} encodes: twice the work of 60 fps. If the status bar shows encoding lag, go back to 60.`
+      );
+    const own = L.enc.find(e => e.own);
+    if (own && /replay/.test(own.what))
+      add(
+        L.mpx >= HEAVY_MPX ? 'warn' : 'info',
+        "The replay buffer has an encoder of its own, one more encode while live. Sharing the stream's saves the work: OBS → Settings → Output → Recording → Video Encoder → (Use stream encoder)."
+      );
+    // A capture card or camera delivering more than the canvas: extra work that is thrown away.
+    for (const c of d.captures || []) {
+      if (!c.width || !c.height) continue;
+      if (c.width * c.height > L.base.w * L.base.h && c.width >= 3840)
+        add(
+          'warn',
+          `"${c.name}" is capturing at ${c.width}×${c.height}, bigger than OBS's ${L.base.w}×${L.base.h} canvas: more work for the PC with nothing gained. Set the source's Resolution to ${L.base.w}×${L.base.h} (and the other PC or capture card to send that).`
+        );
+      if (Number.isFinite(c.fps) && c.fps > L.fps + 0.5)
+        add(
+          'info',
+          `"${c.name}" captures at ${num(c.fps)} fps but OBS runs at ${num(L.fps)} fps, so the extra frames are dropped.`
+        );
+    }
+  }
+
   // facts → [{ level: 'block' | 'warn' | 'info' | 'ok', text }]
   function evaluate(f) {
     const out = [];
@@ -62,6 +147,7 @@
           'info',
           `OBS sends ${v.outputWidth}×${v.outputHeight} at ${Math.round((v.fpsNumerator / v.fpsDenominator) * 100) / 100} fps.`
         );
+      loadChecks(d, f.autoRecord, add);
       if (d.streaming) add('info', 'OBS is already streaming.');
       if (d.replay?.supported && !d.replay.enabled)
         add('warn', 'Clip will not work: turn on OBS → Settings → Output → Replay Buffer.');
@@ -148,7 +234,7 @@
   }
 
   // Not called "api": that would hide portal.js's api(), which asks the relay for its health below.
-  const exported = { evaluate, summary };
+  const exported = { evaluate, summary, load };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = exported;
     return;

@@ -466,6 +466,10 @@ app.whenReady().then(() => {
                     if ((r.stopped.length || r.adopted) && win && !win.isDestroyed())
                       win.webContents.send('obs-event', { type: 'scene-rec-leftovers', ...r });
                   } catch {}
+                  // LocalVocal's own "LocalVocal Subtitles" box, made again as OBS loads (captions.cjs).
+                  try {
+                    await obsControls.handle('captions-hide-duplicate');
+                  } catch {}
                 });
               }, 0);
           });

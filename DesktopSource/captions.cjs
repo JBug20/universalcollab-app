@@ -35,6 +35,7 @@ const MODELS = {
 // captions); a language code adds a second line in that language with the M2M-100 model (OBS downloads it the
 // first time, about 500 MB), in its own text source just above the captions.
 const TRANSLATED = 'UniversalCollab captions (translated)';
+const LOCALVOCAL_TEXT = 'LocalVocal Subtitles';
 const TRANSLATE_MODEL = 'M2M-100 418M (495Mb)';
 const TRANSLATE_TO = [
   'en',
@@ -409,6 +410,9 @@ class Captions {
       });
     }
     this.where = c.mic;
+    // LocalVocal may add its own "LocalVocal Subtitles" box as the filter loads: hide it now and once more shortly.
+    await this.hideDuplicate().catch(() => {});
+    setTimeout(() => this.hideDuplicate().catch(() => {}), 2000).unref?.();
     return this.info(i);
   }
   // Puts the caption text into the current scene if it is not there (e.g. after switching scenes).
@@ -448,6 +452,34 @@ class Captions {
           () => {}
         );
     return { on: !!on, mic };
+  }
+  // LocalVocal makes its own Text source "LocalVocal Subtitles" whenever one of its filters loads and that source is
+  // missing, and puts it in the current scene: a second caption box next to "UniversalCollab captions". When the
+  // captions filter writes into UniversalCollab's text, that source is hidden in every scene. It is not deleted:
+  // LocalVocal would only make it again the next time OBS starts.
+  async hideDuplicate() {
+    const { inputs } = await this.call('GetInputList');
+    if (!inputs.some(x => x.inputName === LOCALVOCAL_TEXT)) return { hidden: [] };
+    const mic = this.where || (await this.info()).mic;
+    const f = mic && (await this.filterOn(mic));
+    if (![TEXT, TRANSLATED].includes(f?.filterSettings?.subtitle_sources)) return { hidden: [] };
+    const hidden = [];
+    const { scenes } = await this.call('GetSceneList');
+    for (const { sceneName } of scenes) {
+      const { sceneItems } = await this.call('GetSceneItemList', { sceneName }).catch(() => ({
+        sceneItems: []
+      }));
+      for (const s of sceneItems)
+        if (s.sourceName === LOCALVOCAL_TEXT && s.sceneItemEnabled) {
+          await this.call('SetSceneItemEnabled', {
+            sceneName,
+            sceneItemId: s.sceneItemId,
+            sceneItemEnabled: false
+          });
+          hidden.push(sceneName);
+        }
+    }
+    return { hidden };
   }
   // Reset (catch up): when LocalVocal cannot keep up with speech, its queue grows and the captions fall further and
   // further behind. Switching its filter off and on empties the queue; the text on screen is cleared meanwhile.
@@ -515,6 +547,7 @@ class Captions {
 module.exports = {
   Captions,
   TRANSLATED,
+  LOCALVOCAL_TEXT,
   TRANSLATE_TO,
   TRANSLATE_MODEL,
   style,

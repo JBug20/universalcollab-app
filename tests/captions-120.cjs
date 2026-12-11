@@ -46,7 +46,9 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
               'RemoveSourceFilter',
               'SetInputSettings',
               'GetInputSettings',
-              'GetInputMute'
+              'GetInputMute',
+              'GetSceneList',
+              'SetSceneItemEnabled'
             ]
           };
         case 'GetSourceFilterKindList':
@@ -108,6 +110,12 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
           };
         case 'GetInputMute':
           return { inputMuted: d.inputName === muted };
+        case 'GetSceneList':
+          return { scenes: Object.keys(scenes).map(sceneName => ({ sceneName })) };
+        case 'SetSceneItemEnabled':
+          scenes[d.sceneName].find(s => s.sceneItemId === d.sceneItemId).sceneItemEnabled =
+            d.sceneItemEnabled;
+          return {};
         case 'SetInputSettings':
           texts[d.inputName] = { ...texts[d.inputName], ...d.inputSettings };
           return {};
@@ -115,7 +123,16 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
       throw Error('unexpected ' + t);
     }
   };
-  return { link, calls, filters, scenes, texts, setProgram: s => (program = s), mute: n => (muted = n) };
+  return {
+    link,
+    calls,
+    inputs,
+    filters,
+    scenes,
+    texts,
+    setProgram: s => (program = s),
+    mute: n => (muted = n)
+  };
 }
 
 (async () => {
@@ -284,6 +301,38 @@ function fakeOBS({ installed = true, textKinds = ['text_gdiplus_v3'] } = {}) {
       o.scenes.Chatting.map(x => x.sourceName),
       [C.TEXT, C.TRANSLATED]
     );
+  }
+  // LocalVocal's own "LocalVocal Subtitles" box (made by LocalVocal as its filter loads) is hidden in every scene,
+  // not deleted, once the captions write into UniversalCollab's text; nothing is done before captions are set up.
+  {
+    const o = fakeOBS();
+    const c = new OBSControls(o.link);
+    o.inputs.push({ inputName: C.LOCALVOCAL_TEXT, inputKind: 'text_gdiplus_v3' });
+    o.scenes.Live.push({ sourceName: C.LOCALVOCAL_TEXT, sceneItemId: 21, sceneItemEnabled: true });
+    o.scenes.Chatting.push({ sourceName: C.LOCALVOCAL_TEXT, sceneItemId: 22, sceneItemEnabled: true });
+    assert.deepEqual(await c.handle('captions-hide-duplicate', {}), { hidden: [] }, 'not set up: left alone');
+    assert.equal(o.scenes.Live.at(-1).sceneItemEnabled, true);
+    await c.handle('captions-setup', { mic: 'Mic/Aux' });
+    assert.deepEqual(
+      [o.scenes.Live, o.scenes.Chatting].map(
+        s => s.find(x => x.sourceName === C.LOCALVOCAL_TEXT).sceneItemEnabled
+      ),
+      [false, false],
+      'hidden as captions are set up'
+    );
+    o.scenes.Live.find(x => x.sourceName === C.LOCALVOCAL_TEXT).sceneItemEnabled = true;
+    assert.deepEqual(await new OBSControls(o.link).handle('captions-hide-duplicate', {}), {
+      hidden: ['Live']
+    });
+    assert.ok(
+      o.inputs.some(x => x.inputName === C.LOCALVOCAL_TEXT),
+      'not deleted'
+    );
+    assert.ok(!o.calls.some(([t]) => t === 'RemoveInput' || t === 'RemoveSceneItem'));
+    // Captions written somewhere else (the user chose LocalVocal's own box): left alone.
+    o.filters.get('Mic/Aux').filterSettings.subtitle_sources = C.LOCALVOCAL_TEXT;
+    o.scenes.Live.find(x => x.sourceName === C.LOCALVOCAL_TEXT).sceneItemEnabled = true;
+    assert.deepEqual(await new OBSControls(o.link).handle('captions-hide-duplicate', {}), { hidden: [] });
   }
   // Look: checked choices, OBS colours (Windows 0xBBGGRR, FreeType 0xAABBGGRR), applied to the text source.
   assert.deepEqual(C.style({ font: 'Wingdings', size: 999, color: 'red', backgroundOpacity: -5 }), {

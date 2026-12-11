@@ -72,6 +72,9 @@ You need:
   - [ ] Edit a scene that is not live (e.g. BRB): the stream does not change.
 
 - [ ] **Relay layout handles** (Stream layout): select an item; it has 8 handles. Corners keep the shape, Shift stretches, edges stretch one side and snap. Right-click: Fit to screen, Stretch to screen, Centre horizontally / vertically, Undo. Ctrl+Z undoes moves and resizes.
+- [ ] **Live performance warnings** (status bar): while OBS streams normally, the bar shows "OBS frames OK" after about 15 seconds; hovering shows rendering, encoding and dropped frames over the last 30 seconds. Overload OBS on purpose (e.g. set it to 120 fps with the recording scene and vertical recording on): within about 30 seconds the bar shows "⚠ OBS encoding …%" in yellow or red, and the notice line says what to do, once (again after 5 minutes if it goes on). It disappears when the stream stops.
+- [ ] **Stream load check** (Stream controls ⋯ → Check stream readiness): lists the videos OBS encodes at once (stream, recording scene, vertical recording) with sizes and frame rates. At 60 fps with your usual setup it is an info line; at 120 fps it warns "Heavy load … Going back to 60 fps halves it". Set the replay buffer's own encoder (Recording → Video Encoder not "(Use stream encoder)"): it says so. Set the Elgato source's Resolution to 3840×2160: it warns the capture is bigger than the canvas.
+- [ ] **Capture change alert**: with the Elgato at 2560×1440, open UniversalCollab once. Change the Elgato source (or the gaming PC's display) to 3840×2160: within 30 seconds the notice line says "Elgato 4K Pro" now captures at 3840×2160 (it was 2560×1440). Changing it back says so too. Unplugging the signal (no picture) says nothing.
 - [ ] **Post-stream report:** end a relay broadcast. The report pops up with length, drops, dropped frames, peak viewers, markers and clips, and "Stream report <date> <time>.txt" is next to your recordings. Tools → Stream reports shows it again.
 
 ## 4. Recording, clips and storage
@@ -182,6 +185,7 @@ You need:
 - [ ] Save a transcript: after a recording, an .srt named like the recording is in the recordings folder.
 - [ ] **Reset (catch up)**: with Accurate, talk for a few minutes until the captions lag behind; Reset (catch up) clears the old words and the captions follow your voice again. Reset automatically (every 5 minutes) does the same by itself while captions are on. The "Reset live captions" keyboard shortcut (Tools → Keyboard shortcuts) works too.
 - [ ] OBS → Stats with captions on (Fast): no "Encoding overloaded" and no rising missed/skipped frames.
+- [ ] **No duplicate caption box**: with captions set up, restart OBS. The "LocalVocal Subtitles" source LocalVocal makes for itself is hidden (eye off) in every scene once UniversalCollab connects, so only "UniversalCollab captions" shows on stream. It is not deleted.
 - [ ] **Translation** (Tools → Live captions → Translation): choose Spanish, Set up captions in OBS: a second line "UniversalCollab captions (translated)" appears above the captions with the Spanish words; English (Whisper) shows English when you speak another language; Off removes the translated line's text. The first time, OBS downloads the translation model (about 500 MB).
 
 ## 6b4. Clips library, automatic markers, countdown & BRB, chat overlay

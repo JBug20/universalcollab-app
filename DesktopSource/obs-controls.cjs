@@ -17,6 +17,8 @@ const bool = v => {
 // streaming or recording.
 const REPLAY_OFF =
   "OBS's replay buffer is switched off in this OBS profile. Stop streaming and recording, then in OBS: Settings → Output → Replay Buffer → tick Enable Replay Buffer → OK. Press Clip again after that.";
+// Video capture sources: capture cards and webcams (Windows, macOS, Linux, Blackmagic, Elgato's own).
+const CAPTURE_KINDS = /^(dshow_input|av_capture_input|macos-avcapture|v4l2_input|decklink-input|elgato)/;
 // Recording scene (1.2.0): with the Source Record plugin (exeldro, obsproject.com) a scene can be recorded on its
 // own while another scene is streamed. UniversalCollab puts one Source Record filter, "UniversalCollab recording",
 // on the chosen scene and starts or stops it by switching its record mode between Always and None (the same thing
@@ -587,6 +589,11 @@ class OBSControls {
     const audioEncoder = advanced ? await param('AdvOut', 'AudioEncoder') : '';
     // Replay buffer turned on in the profile (needed for Clip).
     const replayEnabled = (await param(advanced ? 'AdvOut' : 'SimpleOutput', 'RecRB')) === 'true';
+    // Does the recording (and, in Advanced, the replay buffer with it) use the stream's encoder, or one of its own?
+    // Advanced: Recording → Video Encoder "(Use stream encoder)" is "none". Simple: Recording Quality "Same as stream".
+    const recShared = advanced
+      ? ['', 'none'].includes(await param('AdvOut', 'RecEncoder'))
+      : ['', 'Stream'].includes(await param('SimpleOutput', 'RecQuality'));
     const safe = p => p.catch(() => null);
     const [video, stream, record, replay] = await Promise.all([
       safe(this.call('GetVideoSettings')),
@@ -602,7 +609,12 @@ class OBSControls {
         scene: rec.scene,
         exists: scenes.some(s => s.sceneName === rec.scene),
         installed: await this.sourceRecordInstalled(),
-        program: rec.program
+        program: rec.program,
+        divisor: Math.max(
+          1,
+          Number((await this.sceneFilter(rec.scene).catch(() => null))?.filterSettings?.frame_rate_divisor) ||
+            1
+        )
       };
     }
     const verticalRecord = rec.vertical ? await this.verticalStatus().catch(() => null) : null;
@@ -613,6 +625,8 @@ class OBSControls {
       verticalRecord,
       audioEncoder,
       video,
+      recShared,
+      captures: await this.captures().catch(() => []),
       streaming: !!stream?.outputActive,
       recording: !!record?.outputActive,
       replay: replay && {
@@ -620,6 +634,78 @@ class OBSControls {
         enabled: replayEnabled && replay.enabled !== false,
         active: !!replay.active
       }
+    };
+  }
+  // Capture devices (capture cards, webcams) and the picture size they deliver right now. The size comes from the
+  // scene item (sourceWidth/sourceHeight), so it is the real one even when the source is set to "Device Default";
+  // 0×0 means no signal or the source is not in any scene. fps: the frame rate set in the source, 'match' (Match
+  // Output FPS), 'highest', or null when unknown.
+  async captures() {
+    const { inputs } = await this.call('GetInputList');
+    const caps = inputs.filter(x => CAPTURE_KINDS.test(x.inputKind || ''));
+    if (!caps.length) return [];
+    const { scenes } = await this.call('GetSceneList');
+    const items = new Map();
+    const out = [];
+    for (const cap of caps) {
+      let width = 0,
+        height = 0,
+        found = false;
+      for (const { sceneName } of scenes) {
+        if (!items.has(sceneName))
+          items.set(
+            sceneName,
+            (await this.call('GetSceneItemList', { sceneName }).catch(() => ({ sceneItems: [] }))).sceneItems
+          );
+        const item = items.get(sceneName).find(x => x.sourceName === cap.inputName);
+        if (!item) continue;
+        found = true;
+        const t = (
+          await this.call('GetSceneItemTransform', { sceneName, sceneItemId: item.sceneItemId }).catch(
+            () => ({})
+          )
+        ).sceneItemTransform;
+        width = Math.round(t?.sourceWidth || 0);
+        height = Math.round(t?.sourceHeight || 0);
+        if (width && height) break;
+      }
+      const set =
+        (await this.call('GetInputSettings', { inputName: cap.inputName }).catch(() => ({}))).inputSettings ||
+        {};
+      const fi = Number(set.frame_interval);
+      const fps =
+        !('frame_interval' in set) || fi === -1
+          ? 'match'
+          : fi === 0
+            ? 'highest'
+            : fi > 0
+              ? Math.round(1e9 / fi) / 100
+              : null;
+      out.push({ name: cap.inputName, kind: cap.inputKind, width, height, inScene: found, fps });
+    }
+    return out;
+  }
+  // Performance while live (obs-perf.js): OBS's own frame counters, as in its Stats dock. Rendering lag (the GPU is
+  // too busy to draw frames), encoding lag (the encoder cannot keep up) and frames dropped on the way to the relay
+  // (the upload cannot keep up). Counters only grow while OBS runs; the window works out the recent share.
+  async perf() {
+    const safe = p => p.catch(() => null);
+    const [stats, stream] = await Promise.all([
+      safe(this.call('GetStats')),
+      safe(this.call('GetStreamStatus'))
+    ]);
+    const n = v => (Number.isFinite(v) ? v : null);
+    return {
+      at: Date.now(),
+      render: stats && { skipped: n(stats.renderSkippedFrames), total: n(stats.renderTotalFrames) },
+      encode: stats && { skipped: n(stats.outputSkippedFrames), total: n(stats.outputTotalFrames) },
+      network: stream?.outputActive
+        ? { skipped: n(stream.outputSkippedFrames), total: n(stream.outputTotalFrames) }
+        : null,
+      streaming: !!stream?.outputActive,
+      cpu: n(stats?.cpuUsage),
+      fps: n(stats?.activeFps),
+      renderMs: n(stats?.averageFrameRenderTime)
     };
   }
   // The device list of a new source (cameras, screens, windows, microphones), from OBS itself.
@@ -754,6 +840,8 @@ class OBSControls {
       return this.call('SetRecordDirectory', { recordDirectory: name(i.directory) });
     }
     if (op === 'readiness') return this.readiness(i);
+    if (op === 'perf') return this.perf();
+    if (op === 'captures') return this.captures();
     if (op === 'scene-record-info') return this.sceneRecordInfo(i);
     // Connection test (connection-test.js): OBS's stream bitrate and size. Only Simple output mode keeps the bitrate
     // where it can be read and changed from here; in Advanced mode it is in OBS's encoder settings.
@@ -814,6 +902,7 @@ class OBSControls {
       if (op === 'captions-off') return this.captions.set(false);
       if (op === 'captions-toggle') return this.captions.toggle();
       if (op === 'captions-reset') return this.captions.reset();
+      if (op === 'captions-hide-duplicate') return this.captions.hideDuplicate();
       if (op === 'captions-add-scene') return this.captions.addToScene();
       if (op === 'captions-live') return this.captions.live();
       if (op === 'captions-style') return this.captions.getStyle();

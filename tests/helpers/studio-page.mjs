@@ -319,6 +319,10 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
           return {};
         }
         // Plugin and recordings drive checks (main.cjs pcChecks): tests set window.fakePcChecks.
+        // Live performance (obs-perf.js): tests set window.fakePerf, a function giving the next sample.
+        if (op === 'perf') return window.fakePerf ? window.fakePerf() : null;
+        // Capture sources and their sizes (capture-watch.js, readiness): tests set window.fakeCaptures.
+        if (op === 'captures') return window.fakeCaptures || [];
         if (op === 'pc-checks') return window.fakePcChecks || { plugins: [], drive: null };
         if (op === 'readiness')
           return (
