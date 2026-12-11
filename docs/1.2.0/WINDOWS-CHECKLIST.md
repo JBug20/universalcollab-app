@@ -76,6 +76,7 @@ You need:
 - [ ] **Stream load check** (Stream controls ⋯ → Check stream readiness): lists the videos OBS encodes at once (stream, recording scene, vertical recording) with sizes and frame rates. At 60 fps with your usual setup it is an info line; at 120 fps it warns "Heavy load … Going back to 60 fps halves it". Set the replay buffer's own encoder (Recording → Video Encoder not "(Use stream encoder)"): it says so. Set the Elgato source's Resolution to 3840×2160: it warns the capture is bigger than the canvas.
 - [ ] **Capture change alert**: with the Elgato at 2560×1440, open UniversalCollab once. Change the Elgato source (or the gaming PC's display) to 3840×2160: within 30 seconds the notice line says "Elgato 4K Pro" now captures at 3840×2160 (it was 2560×1440). Changing it back says so too. Unplugging the signal (no picture) says nothing.
 - [ ] **Post-stream report:** end a relay broadcast. The report pops up with length, drops, dropped frames, peak viewers, markers and clips, and "Stream report <date> <time>.txt" is next to your recordings. Tools → Stream reports shows it again.
+- [ ] **Stream report folder** (Tools → Stream reports): "Save report files in" says the recordings folder. Change… → pick another folder: the next report's .txt is saved there, and the choice is kept after restarting the app. Unplug or delete that folder: the report goes next to the recordings instead. "Use the recordings folder" goes back.
 
 ## 4. Recording, clips and storage
 

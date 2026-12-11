@@ -3,8 +3,8 @@
 // average bitrate and frame rate and every time it stopped receiving (and how long until it was back), OBS's dropped
 // frames and reconnects, the recording, viewers on Twitch and YouTube (peak and average), new followers, subscribers
 // and supporters (from Stream Assist, as for the end credits), the stream markers and the clips saved. When the
-// broadcast ends the report is shown and saved as a text file next to the recordings; Tools → Stream reports lists
-// past reports. Notes are kept in this window, so a broadcast is only reported while UniversalCollab runs.
+// broadcast ends the report is shown and saved as a text file next to the recordings or in the folder chosen in Tools →
+// Stream reports, which also lists past reports. Notes are kept in this window, so a broadcast is only reported while UniversalCollab runs.
 (() => {
   const SECTIONS = [
     ['follow', 'new followers', 'new follower'],
@@ -319,7 +319,34 @@
       folder,
       btn('Close', () => dialog.close())
     );
-    dialog.append(heading, facts, body, status, showLabel, el('h3', 'Earlier reports'), list, row);
+    // Where the report files are saved: a chosen folder, or next to the recordings (the default).
+    const whereText = el('span', '', 'report-folder-path');
+    whereText.id = 'streamReportFolder';
+    const change = btn('Change…', async () => {
+      const r = await bridge.streamReports?.({ op: 'choose-folder' }).catch(() => null);
+      if (!r?.ok) status.textContent = r?.error || 'Could not use that folder.';
+      else if (!r.data.canceled) status.textContent = 'New reports will be saved in ' + r.data.folder + '.';
+      void paintFolder(r?.ok ? r.data.folder : undefined);
+    });
+    change.id = 'streamReportFolderChange';
+    const reset = btn('Use the recordings folder', async () => {
+      const r = await bridge.streamReports?.({ op: 'reset-folder' }).catch(() => null);
+      if (r?.ok) status.textContent = 'New reports will be saved next to your recordings.';
+      void paintFolder(r?.ok ? '' : undefined);
+    });
+    reset.id = 'streamReportFolderReset';
+    const where = el('div', null, 'report-folder');
+    where.append(el('span', 'Save report files in: '), whereText, change, reset);
+    async function paintFolder(chosen) {
+      if (chosen === undefined) {
+        const r = await bridge.streamReports?.({ op: 'folder' }).catch(() => null);
+        chosen = r?.ok ? r.data.folder : '';
+      }
+      whereText.textContent = chosen || 'the recordings folder (OBS → Settings → Output → Recording Path)';
+      whereText.title = chosen || '';
+      reset.hidden = !chosen;
+    }
+    dialog.append(heading, facts, body, status, showLabel, where, el('h3', 'Earlier reports'), list, row);
     document.body.append(dialog);
 
     function fact(value, label) {
@@ -345,6 +372,7 @@
       folder.hidden = !saved?.file && !saved?.path;
       showAgain.checked = localStorage.getItem(SHOW) !== 'false';
       void paintList();
+      void paintFolder();
       if (!dialog.open) dialog.showModal();
     }
     async function paintList() {
@@ -379,6 +407,7 @@
       folder.hidden = true;
       showAgain.checked = localStorage.getItem(SHOW) !== 'false';
       void paintList();
+      void paintFolder();
       if (!dialog.open) dialog.showModal();
     };
     window.streamReportNow = () => current;

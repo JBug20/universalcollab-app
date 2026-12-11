@@ -2152,6 +2152,24 @@ dialog.stream-report {
   margin: 0;
   text-align: left;
 }
+.stream-report .report-folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+}
+.stream-report .report-folder-path {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #cfc9dc;
+}
+.stream-report .report-folder button {
+  margin: 0;
+}
 /* Relay layout editor handles (stream-canvas.js, layout-geometry.js), like OBS's, just inside the item's edges
    (items clip what is outside them). */
 .canvas-handle {

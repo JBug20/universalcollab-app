@@ -223,14 +223,23 @@ app.whenReady().then(() => {
     logFile: path.join(app.getPath('userData'), 'vertical-clips.log'),
     addClip: file => obsControls && (obsControls.clips = [file, ...(obsControls.clips || [])].slice(0, 50))
   });
-  // Post-stream reports (stream-reports.cjs / stream-report.js): saved next to OBS's recordings.
+  // Post-stream reports (stream-reports.cjs / stream-report.js): saved in the chosen folder, else next to OBS's
+  // recordings.
   require('./stream-reports.cjs').start({
     app,
     ipcMain,
     guard,
     shell,
     recordingsFolder: async () =>
-      obs?.ready ? (await obsControls.handle('settings')).record?.recordDirectory || '' : ''
+      obs?.ready ? (await obsControls.handle('settings')).record?.recordDirectory || '' : '',
+    chooseFolder: async current => {
+      const r = await dialog.showOpenDialog(win, {
+        title: 'Choose where stream reports are saved',
+        defaultPath: current || app.getPath('videos'),
+        properties: ['openDirectory', 'createDirectory', 'promptToCreate']
+      });
+      return r.canceled ? '' : r.filePaths[0] || '';
+    }
   });
   require('./hotkeys.cjs').start({ app, ipcMain, guard, getWindow: () => win, globalShortcut });
   // App updates from GitHub Releases (app-update.cjs): checked shortly after start and every 6 hours when

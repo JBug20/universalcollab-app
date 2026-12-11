@@ -188,6 +188,22 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
           });
           return { ok: true, data: { file: 'Stream report.txt', path: 'D:\\Rec\\Stream report.txt' } };
         }
+        // Where report files go: window.fakeReportFolder; Change… picks window.fakeReportPick.
+        if (input.op === 'folder') return { ok: true, data: { folder: window.fakeReportFolder || '' } };
+        if (input.op === 'choose-folder') {
+          if (window.fakeReportPick) window.fakeReportFolder = window.fakeReportPick;
+          return {
+            ok: true,
+            data: {
+              folder: window.fakeReportFolder || '',
+              ...(window.fakeReportPick ? {} : { canceled: true })
+            }
+          };
+        }
+        if (input.op === 'reset-folder') {
+          window.fakeReportFolder = '';
+          return { ok: true, data: { folder: '' } };
+        }
         if (input.op === 'list')
           return {
             ok: true,

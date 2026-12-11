@@ -85,8 +85,31 @@ try {
   await page.evaluate(() => window.openStreamReports());
   await page.locator('#streamReportWindow').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#streamReportList .report-item').count(), 2);
+  // Where report files are saved: next to the recordings until another folder is chosen.
+  const where = page.locator('#streamReportFolder');
+  await page.waitForFunction(() =>
+    /recordings folder/.test(document.getElementById('streamReportFolder').textContent)
+  );
+  assert.equal(await page.locator('#streamReportFolderReset').isHidden(), true);
+  await page.evaluate(() => (window.fakeReportPick = 'E:\\Stream reports'));
+  await page.locator('#streamReportFolderChange').click();
+  await page.waitForFunction(
+    () => document.getElementById('streamReportFolder').textContent === 'E:\\Stream reports'
+  );
+  assert.match(
+    await page.locator('#streamReportWindow').textContent(),
+    /New reports will be saved in E:\\Stream reports\./
+  );
+  await page.locator('#streamReportFolderReset').click();
+  await page.waitForFunction(() =>
+    /recordings folder/.test(document.getElementById('streamReportFolder').textContent)
+  );
+  assert.match(await where.textContent(), /OBS → Settings → Output → Recording Path/);
+  assert.equal(await page.locator('#streamReportFolderReset').isHidden(), true);
   assert.deepEqual(errors, []);
-  console.log('PASS stream report window: notes during the broadcast, saved and shown at the end, history.');
+  console.log(
+    'PASS stream report window: notes during the broadcast, saved and shown at the end, history, report folder.'
+  );
 } finally {
   await browser.close();
 }

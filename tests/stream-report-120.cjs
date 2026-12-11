@@ -80,7 +80,9 @@ const { start, fileName } = require('../DesktopSource/stream-reports.cjs');
   try {
     const rec = path.join(dir, 'Recordings');
     fs.mkdirSync(rec);
-    let folder = rec;
+    let folder = rec,
+      pick = '';
+    const picked = [];
     const handlers = {},
       shown = [];
     start({
@@ -88,7 +90,11 @@ const { start, fileName } = require('../DesktopSource/stream-reports.cjs');
       ipcMain: { handle: (n, f) => (handlers[n] = f) },
       guard: () => {},
       shell: { showItemInFolder: p => shown.push(p) },
-      recordingsFolder: async () => folder
+      recordingsFolder: async () => folder,
+      chooseFolder: async current => {
+        picked.push(current);
+        return pick;
+      }
     });
     const call = i => handlers['stream-reports']({}, i);
     const saved = await call({ op: 'save', report: r, text });
@@ -111,6 +117,39 @@ const { start, fileName } = require('../DesktopSource/stream-reports.cjs');
       path.join(dir, 'videos', 'UniversalCollab', 'Stream report 2026-10-18 19-02.txt')
     );
     assert.equal((await call({ op: 'list' })).data[0].id, r2.id, 'newest first');
+    // A chosen folder (Tools → Stream reports → Change…): kept, and reports are saved there.
+    folder = rec;
+    assert.deepEqual((await call({ op: 'folder' })).data, { folder: '' }, 'next to the recordings at first');
+    assert.deepEqual((await call({ op: 'choose-folder' })).data, { folder: '', canceled: true }, 'cancelled');
+    assert.deepEqual(picked, [rec], 'the picker starts at the recordings folder');
+    pick = path.join(dir, 'Reports', 'Streams');
+    assert.deepEqual((await call({ op: 'choose-folder' })).data, { folder: pick });
+    assert.ok(fs.existsSync(pick), 'made if missing');
+    const r3 = R.finish(R.newReport(t0 + 2 * 86400000), { now: t0 + 2 * 86400000 + 1000 });
+    assert.equal(
+      (await call({ op: 'save', report: r3, text: 'y' })).data.path,
+      path.join(pick, 'Stream report 2026-10-19 19-02.txt')
+    );
+    // Remembered after a restart of the app.
+    const again = {};
+    start({
+      app: { getPath: k => path.join(dir, k) },
+      ipcMain: { handle: (n, f) => (again[n] = f) },
+      guard: () => {},
+      shell: {},
+      recordingsFolder: async () => rec,
+      chooseFolder: async () => ''
+    });
+    assert.equal((await again['stream-reports']({}, { op: 'folder' })).data.folder, pick);
+    // The chosen folder gone (e.g. a drive unplugged): next to the recordings instead.
+    fs.rmSync(path.join(dir, 'Reports'), { recursive: true });
+    const r4 = R.finish(R.newReport(t0 + 3 * 86400000), { now: t0 + 3 * 86400000 + 1000 });
+    assert.equal(path.dirname((await call({ op: 'save', report: r4, text: 'z' })).data.path), rec);
+    // Back to the recordings folder.
+    assert.deepEqual((await call({ op: 'reset-folder' })).data, { folder: '' });
+    assert.deepEqual((await call({ op: 'folder' })).data, { folder: '' });
+    pick = 'relative/folder';
+    assert.equal((await call({ op: 'choose-folder' })).ok, false, 'only a full path on this PC');
     for (const bad of [
       { ...r, id: '../x' },
       { ...r, startedAt: 'x' }
