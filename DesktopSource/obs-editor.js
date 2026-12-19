@@ -452,6 +452,8 @@
           top = (t.positionY || 0) - o.y + Math.min(0, H);
         box.style.left = left * k + 'px';
         box.style.top = top * k + 'px';
+        // The name tag sits above the box, or inside it when the box is at the top of the picture.
+        box.classList.toggle('label-inside', top * k < 24);
         box.style.width = Math.abs(W) * k + 'px';
         box.style.height = Math.abs(H) * k + 'px';
         box.style.transformOrigin = `${(o.x - Math.min(0, W)) * k}px ${(o.y - Math.min(0, H)) * k}px`;
@@ -530,7 +532,17 @@
     // As wide as fits, and never taller than the window (or the panel): the boxes are placed on the stage's width.
     function fit() {
       const ratio = base.width / base.height;
-      if (inPanel) {
+      if (inPanel && studioOn()) {
+        // Studio Mode: the sources list is under Preview; at least 150 px of it stays visible.
+        const w = Math.max(160, Math.min(main.clientWidth, (main.clientHeight - 158) * ratio));
+        stage.style.width = Math.floor(w) + 'px';
+        // Program: the same size as Preview, level with it.
+        host.style.setProperty('--preview-width', Math.floor(w) + 'px');
+        host.style.setProperty(
+          '--preview-top',
+          Math.max(0, Math.round(stage.getBoundingClientRect().top - host.getBoundingClientRect().top)) + 'px'
+        );
+      } else if (inPanel) {
         const w = Math.max(
           160,
           Math.min(main.clientWidth - side.offsetWidth - 14, main.clientHeight * ratio)
@@ -898,13 +910,15 @@
       root.classList.add('in-panel');
       host.append(root);
       open = true;
-      followed = window.obsProgramScene || '';
+      followed = followScene();
       void panelScene(followed);
+      studioLayout();
       clearInterval(stateTimer);
       stateTimer = setInterval(() => {
         if (document.hidden) return;
-        // The scene on OBS's program changed (in OBS or in the OBS scenes panel): edit that one.
-        const now = window.obsProgramScene || '';
+        // The scene on OBS's program (in Studio Mode: OBS's preview) changed, in OBS or in the OBS scenes panel:
+        // edit that one.
+        const now = followScene();
         if (now && now !== followed) {
           followed = now;
           if (now !== scene) return void panelScene(now);
@@ -921,8 +935,37 @@
       video.srcObject = null;
       root.classList.remove('in-panel');
       dialog.append(root);
+      studioLayout();
       fit();
     }
+    // Studio Mode in the OBS scene view: the editor is Preview (OBS's preview scene) and Studio Mode's Program
+    // pane sits beside it; Transition stays on the panel's title bar.
+    const studioOn = () => inPanel && !!window.studioMode?.enabled;
+    const followScene = () => (studioOn() ? window.obsPreviewScene : window.obsProgramScene) || '';
+    const previewTag = el('span', 'Preview', 'obs-editor-preview-tag');
+    previewTag.hidden = true;
+    head.insertBefore(previewTag, sceneSelect);
+    let paneHome = null;
+    function studioLayout() {
+      const on = studioOn();
+      const pane = window.studioMode?.programBox?.closest('.studio-program-pane');
+      host.classList.toggle('with-program', on);
+      previewTag.hidden = !on;
+      if (pane && on && pane.parentElement !== host) {
+        paneHome = pane.parentElement;
+        host.append(pane);
+      } else if (pane && !on && pane.parentElement === host && paneHome) paneHome.append(pane);
+      if (inPanel) {
+        const want = followScene();
+        if (want && want !== scene) {
+          followed = want;
+          void panelScene(want);
+        }
+        fit();
+        paint();
+      }
+    }
+    window.addEventListener('studio-mode', studioLayout);
     function applyView() {
       const can = !!window.obsConnected;
       const obs = can && view === 'obs';

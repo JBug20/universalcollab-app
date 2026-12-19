@@ -305,6 +305,7 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
             connected: true,
             scenes: (window.fakeScenes || ['Main']).map(sceneName => ({ sceneName })),
             current: window.fakeCurrent || 'Main',
+            preview: window.fakePreview || '',
             sceneName: window.fakeCurrent || 'Main',
             items: [],
             inputs: mixer.map(m => ({ inputName: m.inputName })),

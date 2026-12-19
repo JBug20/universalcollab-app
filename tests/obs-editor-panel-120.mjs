@@ -114,6 +114,24 @@ try {
   await page.evaluate(() => window.openObsSceneEditor('Gaming'));
   await page.waitForFunction(() => document.getElementById('obsEditorScene').value === 'Gaming');
   assert.equal(await page.locator('#obsEditor').evaluate(d => d.open), false);
+  // Studio Mode: the editor is Preview (following OBS's preview scene), Program sits beside it, Transition on the
+  // panel's title bar; off again, Program goes back.
+  await page.evaluate(() => (window.fakePreview = 'Main'));
+  await page.locator('#studioModeToggle').click();
+  await page.waitForFunction(() => document.querySelector('#obsPanelHost.with-program #programView'));
+  assert.equal(await page.locator('.obs-editor-preview-tag').isVisible(), true);
+  assert.equal(await page.locator('#canvasPanel .dock-handle #studioTransition').isVisible(), true);
+  await page.waitForFunction(() => document.getElementById('obsEditorScene').value === 'Main', null, {
+    timeout: 8000
+  });
+  const [pv, pg] = await Promise.all([
+    page.locator('#obsEditorStage').boundingBox(),
+    page.locator('#programView').boundingBox()
+  ]);
+  assert.ok(Math.abs(pv.width - pg.width) <= 3 && Math.abs(pv.y - pg.y) <= 3, 'same size, level');
+  await page.locator('#studioModeToggle').click();
+  await page.waitForFunction(() => !document.querySelector('#obsPanelHost #programView'));
+  assert.equal(await page.locator('.obs-editor-preview-tag').isVisible(), false);
   // Back to the relay layout; the editor window works on its own again.
   await page.locator('#layoutViewRelay').click();
   await page.waitForFunction(() => !document.getElementById('canvasPanel').classList.contains('obs-mode'));
@@ -123,7 +141,7 @@ try {
   assert.equal(await page.locator('#obsEditor #obsEditorStage').isVisible(), true);
   assert.deepEqual(errors, []);
   console.log(
-    'PASS OBS scene in the main window: switch, edit, follow program, add/remove/order, live video, back.'
+    'PASS OBS scene in the main window: switch, edit, follow program, add/remove/order, live video, Studio Mode, back.'
   );
 } finally {
   await browser.close();

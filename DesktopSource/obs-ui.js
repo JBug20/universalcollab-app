@@ -769,6 +769,7 @@
           window.obsOutputs = { stream: state.stream, record: state.record, at: Date.now() };
           // The scene on OBS's program, for the OBS scene editor in the main window (obs-editor.js).
           window.obsProgramScene = state.current || '';
+          window.obsPreviewScene = state.preview || '';
           fillRecordScenes();
           void autoSplit();
           if (state.available?.includes?.('SetStudioModeEnabled'))

@@ -1954,17 +1954,46 @@ dialog.obs-editor {
   position: absolute;
   inset: 0;
 }
+/* Only the selected source is outlined (thick red, with its name); others show a thin outline only under the
+   pointer, so they can still be found and clicked. */
 .obs-ebox {
   position: absolute;
   box-sizing: border-box;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid transparent;
   cursor: move;
 }
-.obs-ebox:hover {
-  border-color: rgba(255, 80, 80, 0.7);
+.obs-ebox:hover:not(.selected) {
+  border: 1px dashed rgba(255, 90, 90, 0.85);
 }
 .obs-ebox.selected {
-  border: 2px solid #ff3b3b;
+  border: 3px solid #ff3b3b;
+  box-shadow:
+    0 0 0 1px #000c,
+    inset 0 0 0 1px #000c;
+}
+.obs-ebox.selected::before {
+  content: attr(title);
+  position: absolute;
+  left: -3px;
+  bottom: 100%;
+  max-width: 260px;
+  margin-bottom: 4px;
+  padding: 2px 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 650;
+  color: #fff;
+  background: #ff3b3b;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.obs-ebox.selected.label-inside::before {
+  bottom: auto;
+  top: 2px;
+  left: 2px;
+  margin: 0;
 }
 .obs-ebox.locked {
   cursor: default;
@@ -1974,11 +2003,13 @@ dialog.obs-editor {
 }
 .obs-ehandle {
   position: absolute;
-  width: 10px;
-  height: 10px;
-  margin: -6px 0 0 -6px;
+  width: 14px;
+  height: 14px;
+  margin: -8px 0 0 -8px;
   background: #ff3b3b;
-  border: 1px solid #fff;
+  border: 2px solid #fff;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #000a;
   box-sizing: border-box;
 }
 .obs-ehandle.nw,
@@ -2590,4 +2621,48 @@ dialog.stream-report {
 .layout-view-switch button[aria-pressed='true'] {
   background: #ffffff40;
   border-color: #ffffff70;
+}
+
+/* Studio Mode in the OBS scene view: the editor (Preview) and Studio Mode's Program pane side by side. */
+.obs-panel-host.with-program {
+  flex-direction: row;
+  gap: 12px;
+}
+.obs-panel-host.with-program > .obs-editor-root {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.obs-panel-host.with-program > .studio-program-pane {
+  flex: 1 1 0;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding-top: var(--preview-top, 44px);
+}
+.obs-panel-host.with-program .studio-program {
+  width: min(100%, var(--preview-width, 100%)) !important;
+  height: auto !important;
+}
+.obs-panel-host.with-program .obs-editor-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.obs-panel-host.with-program .obs-editor-side {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.obs-panel-host.with-program .obs-editor-side > .hint {
+  display: none;
+}
+.obs-editor-preview-tag {
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: #2f8f4e;
+  border-radius: 4px;
 }
