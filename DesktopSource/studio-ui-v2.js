@@ -666,16 +666,18 @@
   }
   for (const [id, panel] of panels) decorate(id, panel);
   function workspacePaint() {
+    // Panels floated as windows (workspace-ui.js) stay in their windows.
+    const floating = new Set(Array.isArray(workspace.floating) ? workspace.floating : []);
     const seen = new Set();
     for (const column of ['dockLeft', 'dockCenter', 'dockRight', 'dockBottom'])
       for (const id of Array.isArray(workspace.order?.[column]) ? workspace.order[column] : []) {
-        if (panels.has(id) && !seen.has(id)) {
+        if (panels.has(id) && !seen.has(id) && !floating.has(id)) {
           $(column).append(panels.get(id));
           seen.add(id);
         }
       }
     for (const [id, p] of panels) {
-      if (!seen.has(id))
+      if (!seen.has(id) && !floating.has(id))
         $(id === 'scenes' ? 'dockLeft' : id === 'layout' ? 'dockCenter' : 'dockRight').append(p);
       p.hidden =
         (Array.isArray(workspace.hidden) && workspace.hidden.includes(id)) ||

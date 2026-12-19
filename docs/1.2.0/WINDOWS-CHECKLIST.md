@@ -51,6 +51,14 @@ You need:
 - [ ] A group window moves, resizes and pins like any window. A tool you pinned on its own in preview.48–50 stays pinned on its own.
 - [ ] Ctrl+K (or Tools → Find a tool or setting): type "capt" → Live captions; "kick" → Platform connections; Enter opens it, Escape closes the search.
 
+## 2b3. Panels (UI rework)
+
+- [ ] Every panel's title bar shows a grip (⠿) and ⋯. ⋯ (or right-click the title bar): Move to left / centre / right / bottom moves it; Move up / down (left / right in the bottom row) changes its place; the layout is kept after restarting.
+- [ ] ⋯ → Float as a window: the panel becomes a window (move, resize, Pin back into a column). Close it or ⋯ → Put back in the layout: it returns. A floated panel is still floating after restarting.
+- [ ] ⋯ → Hide: the panel goes; Panels menu shows it again.
+- [ ] With a small window (e.g. 1366×768) Stream controls scrolls to show Destination health; every panel scrolls when it is too small, with its title bar staying at the top.
+- [ ] The dividers between panels and columns show a short line and light up under the mouse.
+
 ## 2c. OBS scenes in the main window (UI rework)
 
 - [ ] With OBS connected, the Stream layout panel's title bar shows **OBS scene** and **Relay layout**. Click OBS scene: the main preview shows the OBS scene on OBS's program with its sources outlined, and the sources list beside it. The choice is kept after restarting the app.

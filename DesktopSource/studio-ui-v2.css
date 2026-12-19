@@ -2102,3 +2102,94 @@ dialog.tool-search[open] {
   font-weight: 400;
   opacity: 0.7;
 }
+
+/* Panels (UI rework): everything in a panel can be reached. A panel too small for its contents scrolls, with its
+   title bar staying at the top. */
+#studioDocks .studio-column > .card {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #6b5a86 transparent;
+}
+#studioDocks .studio-column > .card > .dock-handle {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+}
+/* The title bar's grip shows the panel can be dragged; ⋯ opens Move to / Float / Hide. */
+.dock-handle.has-grip::before {
+  content: '⠿';
+  margin-right: 6px;
+  opacity: 0.55;
+  font-size: 14px;
+  letter-spacing: -1px;
+}
+.dock-handle.has-grip {
+  gap: 6px;
+  justify-content: flex-start;
+}
+/* The panel's own buttons (and ⋯) sit at the right. */
+.dock-handle.has-grip > :first-child {
+  margin-left: auto;
+}
+.dock-handle .panel-menu-button {
+  order: 99;
+  margin: 0 0 0 4px;
+  min-height: 22px;
+  padding: 0 8px;
+  font-size: 14px;
+  line-height: 1;
+  background: #ffffff14;
+  border: 1px solid #ffffff26;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.dock-handle .panel-menu-button:hover {
+  background: #ffffff33;
+}
+/* Dividers: a visible line in the middle, easy to grab, brighter under the pointer. */
+.panel-separator {
+  background:
+    linear-gradient(#3b4054, #3b4054) center / 40px 3px no-repeat,
+    #11131b;
+  flex: 0 0 9px !important;
+  min-height: 9px;
+  border-radius: 3px;
+}
+#dockBottom > .panel-separator {
+  background:
+    linear-gradient(#3b4054, #3b4054) center / 3px 40px no-repeat,
+    #11131b;
+  min-width: 9px;
+}
+.dock-divider {
+  background: linear-gradient(#3b4054, #3b4054) center / 3px 48px no-repeat;
+}
+.divider-bottom.dock-divider {
+  background: linear-gradient(#3b4054, #3b4054) center / 48px 3px no-repeat;
+}
+.panel-separator:hover,
+.panel-separator:focus-visible,
+.dock-divider:hover,
+.dock-divider:focus {
+  background: #aa7bda;
+}
+/* A panel floated as a window. */
+dialog.panel-window[open] > .uc-window-body {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+dialog.panel-window .panel-floating {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+}
+/* Its title strip stays: it carries the panel's own buttons and ⋯ (Put back in the layout). */
+dialog.panel-window .panel-floating > .dock-handle {
+  cursor: default;
+}

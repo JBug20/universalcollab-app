@@ -1093,7 +1093,122 @@
     }
     fitCanvas();
   }
+  // ---- Each panel's ⋯ menu: move it to another area, up or down, hide it, or float it as a window ----
+  const AREAS = [
+    ['dockLeft', 'Left'],
+    ['dockCenter', 'Centre'],
+    ['dockRight', 'Right'],
+    ['dockBottom', 'Bottom']
+  ];
+  const floatWindows = new Map();
+  function panelMenu2(id, e) {
+    const p = ui.panels.get(id);
+    if (!p) return;
+    const ws = ui.getWorkspace();
+    const floating = (ws.floating || []).includes(id);
+    const column = p.parentElement?.id;
+    const siblings = floating ? [] : [...p.parentElement.children].filter(n => n.dataset.dock && !n.hidden);
+    const at = siblings.indexOf(p);
+    const horizontal = column === 'dockBottom';
+    contextMenu(e, [
+      ...AREAS.filter(([c]) => floating || c !== column).map(([c, label]) => [
+        'Move to ' + label.toLowerCase(),
+        () => movePanel(id, c)
+      ]),
+      [horizontal ? 'Move left' : 'Move up', () => shiftPanel(id, -1), floating || at <= 0],
+      [
+        horizontal ? 'Move right' : 'Move down',
+        () => shiftPanel(id, 1),
+        floating || at < 0 || at >= siblings.length - 1
+      ],
+      floating
+        ? ['Put back in the layout', () => movePanel(id, 'dockRight')]
+        : ['Float as a window', () => floatPanel(id)],
+      ['Hide (Panels menu shows it again)', () => hidePanel(id)]
+    ]);
+  }
+  function saveFloating(list) {
+    const ws = ui.getWorkspace();
+    ws.floating = [...new Set(list)];
+  }
+  function movePanel(id, column) {
+    const p = ui.panels.get(id);
+    const ws = ui.getWorkspace();
+    if ((ws.floating || []).includes(id)) {
+      saveFloating(ws.floating.filter(x => x !== id));
+      const d = floatWindows.get(id);
+      p.classList.remove('panel-floating');
+      if (d?.open) d.close();
+    }
+    $(column).append(p);
+    ui.saveWorkspace();
+  }
+  function shiftPanel(id, delta) {
+    const p = ui.panels.get(id);
+    const list = [...p.parentElement.children].filter(n => n.dataset.dock && !n.hidden);
+    const at = list.indexOf(p);
+    const other = list[at + delta];
+    if (!other) return;
+    if (delta < 0) other.before(p);
+    else other.after(p);
+    ui.saveWorkspace();
+  }
+  function hidePanel(id) {
+    const ws = ui.getWorkspace();
+    if ((ws.floating || []).includes(id)) movePanel(id, 'dockRight');
+    ui.setPanelVisible(id, false);
+  }
+  // A floated panel lives in its own window (tool-windows.js: move, resize, Pin back into a column).
+  function floatPanel(id, quiet) {
+    const p = ui.panels.get(id);
+    if (!p) return;
+    let d = floatWindows.get(id);
+    if (!d) {
+      d = make('dialog');
+      d.id = 'panelWindow-' + id;
+      d.className = 'panel-window';
+      d.setAttribute('aria-label', ui.titles[id] || id);
+      d.append(make('h2', ui.titles[id] || id));
+      document.body.append(d);
+      floatWindows.set(id, d);
+      // Closing the window puts the panel back in the layout.
+      d.addEventListener('close', () => {
+        if (d.open) return;
+        const ws = ui.getWorkspace();
+        if ((ws.floating || []).includes(id)) movePanel(id, 'dockRight');
+      });
+    }
+    p.classList.add('panel-floating');
+    d.append(p);
+    p.hidden = false;
+    const ws = ui.getWorkspace();
+    saveFloating([...(ws.floating || []), id]);
+    if (!quiet) ui.saveWorkspace();
+    if (!d.open) d.show();
+    window.dispatchEvent(new Event('panels-changed'));
+  }
+  function decoratePanels() {
+    for (const [id, p] of ui.panels) {
+      const handle = p.querySelector(':scope > .dock-handle');
+      if (!handle || handle.querySelector('.panel-menu-button')) continue;
+      handle.classList.add('has-grip');
+      handle.title = 'Drag to move this panel; ⋯ for more';
+      const more = btn('⋯', 'Panel options for ' + (ui.titles[id] || id), e => panelMenu2(id, e));
+      more.className = 'panel-menu-button';
+      more.draggable = false;
+      more.addEventListener('pointerdown', e => e.stopPropagation());
+      handle.append(more);
+      handle.addEventListener('contextmenu', e => {
+        if (e.target.closest('button, select, input')) return;
+        panelMenu2(id, e);
+      });
+    }
+  }
+  decoratePanels();
+  for (const id of ui.getWorkspace().floating || []) if (ui.panels.has(id)) floatPanel(id, true);
+  window.panelLayout = { move: movePanel, float: floatPanel, shift: shiftPanel, hide: hidePanel };
   window.addEventListener('panels-changed', () => {
+    decoratePanels();
     separators();
     if (panelsMenu.open) panelMenu();
   });

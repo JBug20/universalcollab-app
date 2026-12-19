@@ -175,7 +175,11 @@
       d.style.top = s.y + 'px';
       clamp(d);
     } else {
-      if (d.classList.contains('uc-hub-window')) {
+      if (d.classList.contains('panel-window')) {
+        d.style.width = Math.min(460, innerWidth - 40) + 'px';
+        d.style.height = Math.min(560, innerHeight - 60) + 'px';
+        d.style.maxHeight = 'none';
+      } else if (d.classList.contains('uc-hub-window')) {
         d.style.width = Math.min(1040, innerWidth - 40) + 'px';
         d.style.height = Math.min(800, innerHeight - 60) + 'px';
         d.style.maxHeight = 'none';

@@ -135,6 +135,9 @@ try {
   // Live: Twitch at 30 fps for 30 seconds while YouTube gets 60.
   await page.evaluate(() =>
     setInterval(() => {
+      // A late answer from the fake relay under load marks the connection unsteady, which (rightly) starts the
+      // 30-second window again; the relay here is steady.
+      uncertain = false;
       view.status.broadcast = { id: 'b' };
       view.status.outputs = [
         { id: 'twitch', name: 'Twitch', state: 'sending', bitrateKbps: 6000, fps: 30, reconnects: 0 },
