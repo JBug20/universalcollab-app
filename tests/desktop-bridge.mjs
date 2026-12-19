@@ -1,3 +1,5 @@
+import { lenientElectron } from './helpers/fake-electron.mjs';
+import http from 'node:http';
 import vm from 'node:vm';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -60,6 +62,7 @@ try {
   }
   const electron = {
     app: {
+      requestSingleInstanceLock: () => true,
       setName() {},
       setPath() {},
       whenReady: () => ({
@@ -78,8 +81,13 @@ try {
       }
       setMenu() {}
       loadFile() {}
+      on() {}
+      isDestroyed() {
+        return false;
+      }
     },
-    ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+    ipcMain: { handle: (name, fn) => handlers.set(name, fn), on() {} },
+    protocol: { registerSchemesAsPrivileged() {}, handle() {} },
     clipboard: { writeText: text => (copied = text) },
     safeStorage: {
       isEncryptionAvailable: () => encrypted,
@@ -92,14 +100,22 @@ try {
   vm.runInNewContext(fs.readFileSync(root + '/main.cjs', 'utf8'), {
     require: n =>
       n === 'electron'
-        ? electron
+        ? lenientElectron(electron)
         : n === './obs-link.cjs'
           ? { OBSLink: TestOBS }
           : n.startsWith('./')
             ? require(root + '/' + n.slice(2))
             : require(n),
     __dirname: root,
-    process: { platform: 'linux' },
+    process: { platform: 'linux', versions: {}, env: {}, argv: [], on() {} },
+    setTimeout: (fn, ms, ...args) => {
+      const t = setTimeout(fn, ms, ...args);
+      if (ms >= 5000) t.unref();
+      return t;
+    },
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval: () => {},
     fetch,
     URL,
     AbortSignal,
@@ -142,6 +158,40 @@ try {
     (await call('relay-request', { address: 'rtmp://private.test', route: '/api/v3/view', token: '' })).ok,
     false
   );
+  // Routes added for 1.2.0 (relay health report, destination output controls) pass the allowlist.
+  const seen = [];
+  const stub = http.createServer((req, res) => {
+    seen.push(req.method + ' ' + req.url + ' ' + (req.headers.authorization ? 'auth' : 'noauth'));
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ ok: true }));
+  });
+  await new Promise(r => stub.listen(0, '127.0.0.1', r));
+  try {
+    const stubOrigin = 'http://127.0.0.1:' + stub.address().port,
+      token = user.id + ':' + user.controlToken;
+    assert.equal(
+      (await call('relay-request', { address: stubOrigin, route: '/api/v3/health', token })).ok,
+      true
+    );
+    assert.equal(
+      (
+        await call('relay-request', {
+          address: stubOrigin,
+          route: '/api/v3/output-control',
+          token,
+          body: { id: 'youtube', action: 'pause' }
+        })
+      ).ok,
+      true
+    );
+    assert.equal(
+      (await call('relay-request', { address: stubOrigin, route: '/api/v3/nope', token })).ok,
+      false
+    );
+    assert.deepEqual(seen, ['GET /api/v3/health auth', 'POST /api/v3/output-control auth']);
+  } finally {
+    stub.close();
+  }
   const bad = await call('relay-request', {
     address: origin,
     route: '/api/v3/view',
@@ -205,3 +255,5 @@ try {
   await server?.close();
   fs.rmSync(dir, { recursive: true, force: true });
 }
+// The app code started timers and network checks of its own; the test is over.
+process.exit(process.exitCode ?? 0);

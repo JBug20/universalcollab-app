@@ -581,6 +581,8 @@
   let workspace = read('uc-ui8-workspace', structuredClone(defaults));
   if (!workspace || typeof workspace !== 'object') workspace = structuredClone(defaults);
   const panels = new Map([...document.querySelectorAll('[data-dock]')].map(p => [p.dataset.dock, p]));
+  // Panels living in their own window: id -> { win, from } (see "A panel in its own window" below).
+  const detached = new Map();
   const titles = {
     sources: 'Sources · relay layout',
     obsScenes: 'OBS scenes',
@@ -650,40 +652,231 @@
     return p;
   }
   for (const t of customTools) toolCard(t);
+  // Where a dragged panel would go in a section: before the first panel whose middle the pointer has not passed,
+  // or after the last one. Sections run top to bottom, except the bottom row, which runs left to right.
+  // Sections whose panels sit side by side (left to right); the others stack top to bottom.
+  const SIDE_BY_SIDE = new Set(['dockBottom', 'dockCenter']);
+  const dropLine = make('div');
+  dropLine.className = 'drop-line';
+  dropLine.hidden = true;
+  document.body.append(dropLine);
+  function dropSlot(column, panel, ev) {
+    const horizontal = SIDE_BY_SIDE.has(column.id),
+      pointer = horizontal ? ev.clientX : ev.clientY,
+      others = [...column.children].filter(n => n.dataset?.dock && n !== panel && !n.hidden);
+    let before = null;
+    for (const n of others) {
+      const r = n.getBoundingClientRect(),
+        middle = horizontal ? r.left + r.width / 2 : r.top + r.height / 2;
+      if (pointer < middle) {
+        before = n;
+        break;
+      }
+    }
+    const box = column.getBoundingClientRect(),
+      edge = before
+        ? before.getBoundingClientRect()
+        : others.length
+          ? others.at(-1).getBoundingClientRect()
+          : null;
+    // The line sits on the edge where the panel would land.
+    let at;
+    if (!edge) at = horizontal ? box.left + 4 : box.top + 4;
+    else if (before) at = (horizontal ? edge.left : edge.top) - 3;
+    else at = (horizontal ? edge.right : edge.bottom) + 3;
+    return { before, horizontal, at, box, last: others.at(-1) || null };
+  }
+  function showDropLine(slot) {
+    dropLine.hidden = !slot;
+    if (!slot) return;
+    const { horizontal, at, box } = slot;
+    dropLine.style.cssText = horizontal
+      ? `left:${at - 2}px;top:${box.top}px;width:4px;height:${box.height}px`
+      : `left:${box.left}px;top:${at - 2}px;width:${box.width}px;height:4px`;
+  }
+  function dropInto(column, panel, slot) {
+    if (slot.before) column.insertBefore(panel, slot.before);
+    else if (slot.last) slot.last.after(panel);
+    else column.append(panel);
+  }
   function decorate(id, panel) {
     const heading = make('div', titles[id]);
     heading.className = 'dock-handle';
     heading.tabIndex = 0;
     heading.setAttribute('aria-label', 'Move ' + titles[id] + ' panel');
     panel.prepend(heading);
-    heading.ondragstart = e => {
-      if (!workspace.unlocked) {
-        e.preventDefault();
+    // A popped-out panel moves by pointer and stays wherever it is let go. To dock it, hold it still over a section
+    // until the section lights up ("Release to dock here"), then let go. Moving quickly across the sections never
+    // docks it, so a floating panel can be placed anywhere, including over the section it came from.
+    heading.addEventListener('pointerdown', e => {
+      const f = workspace.floating?.[id];
+      if (!f || e.button || e.target.closest('button,input,select,a')) return;
+      e.preventDefault();
+      note('Moving ' + titles[id] + '. Hold it still over a section until it lights up to dock it.');
+      const r = panel.getBoundingClientRect(),
+        dx = e.clientX - r.left,
+        dy = e.clientY - r.top;
+      const columns = () => ['dockLeft', 'dockCenter', 'dockRight', 'dockBottom'].map(c => $(c));
+      const under = ev => document.elementsFromPoint(ev.clientX, ev.clientY);
+      const column = ev => under(ev).find(n => n.classList?.contains('studio-column'));
+      // Where the pointer has been still, over which section, and whether that has lasted long enough.
+      let hold = { column: null, x: 0, y: 0, ready: false, timer: 0 };
+      const mark = () => {
+        for (const c of columns()) {
+          c.classList.toggle('drop-target', c === hold.column);
+          c.classList.toggle('dock-ready', c === hold.column && hold.ready);
+        }
+      };
+      const settle = (over, ev) => {
+        const still = Math.hypot(ev.clientX - hold.x, ev.clientY - hold.y) <= 12;
+        if (over === hold.column && still) return;
+        clearTimeout(hold.timer);
+        hold = { column: over, x: ev.clientX, y: ev.clientY, ready: false, timer: 0 };
+        if (over)
+          hold.timer = setTimeout(() => {
+            hold.ready = true;
+            mark();
+          }, 350);
+      };
+      try {
+        heading.setPointerCapture(e.pointerId);
+      } catch {}
+      const move = ev => {
+        f.x = Math.max(0, Math.min(innerWidth - 80, ev.clientX - dx));
+        f.y = Math.max(0, Math.min(innerHeight - 40, ev.clientY - dy));
+        panel.style.left = f.x + 'px';
+        panel.style.top = f.y + 'px';
+        settle(column(ev), ev);
+        mark();
+        showDropLine(hold.ready && hold.column ? dropSlot(hold.column, panel, ev) : null);
+      };
+      const up = ev => {
+        // Listening on the window as well as the header keeps the drag working over frames (chat, tools).
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        clearTimeout(hold.timer);
+        const over = ev.type === 'pointerup' && hold.ready && column(ev) === hold.column ? hold.column : null;
+        hold.column = null;
+        hold.ready = false;
+        mark();
+        showDropLine(null);
+        if (over) {
+          delete workspace.floating[id];
+          dropInto(over, panel, dropSlot(over, panel, ev));
+        }
+        saveWorkspace();
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+    });
+    // A docked panel is moved the same way (no browser drag-and-drop, which some systems do not support): drag the
+    // header onto another section, or above or below another panel, and let go.
+    heading.addEventListener('pointerdown', e => {
+      if (
+        workspace.floating?.[id] ||
+        !workspace.unlocked ||
+        e.button ||
+        e.target.closest('button,input,select,a')
+      )
         return;
-      }
-      e.dataTransfer.setData('text/plain', id);
-    };
+      e.preventDefault();
+      const columns = ['dockLeft', 'dockCenter', 'dockRight', 'dockBottom'].map(c => $(c)),
+        under = ev => document.elementsFromPoint(ev.clientX, ev.clientY),
+        column = ev => under(ev).find(n => n.classList?.contains('studio-column')),
+        x0 = e.clientX,
+        y0 = e.clientY;
+      let ghost = null;
+      try {
+        heading.setPointerCapture(e.pointerId);
+      } catch {}
+      const move = ev => {
+        if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) {
+          ghost = make('div', titles[id]);
+          ghost.className = 'panel-ghost';
+          document.body.append(ghost);
+        }
+        if (!ghost) return;
+        ghost.style.left = ev.clientX + 12 + 'px';
+        ghost.style.top = ev.clientY + 12 + 'px';
+        const over = column(ev);
+        for (const c of columns) c.classList.toggle('drop-target', c === over);
+        showDropLine(over ? dropSlot(over, panel, ev) : null);
+      };
+      const up = ev => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        ghost?.remove();
+        showDropLine(null);
+        for (const c of columns) c.classList.remove('drop-target');
+        const over = ghost && ev.type === 'pointerup' ? column(ev) : null;
+        if (over) {
+          dropInto(over, panel, dropSlot(over, panel, ev));
+          saveWorkspace();
+        }
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
+    });
+    // Keyboard: with a floating panel's header focused, the arrow keys move it (Shift for bigger steps).
+    heading.addEventListener('keydown', e => {
+      const f = workspace.floating?.[id],
+        step = e.shiftKey ? 50 : 10,
+        d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[
+          e.key
+        ];
+      if (!f || !d) return;
+      e.preventDefault();
+      f.x = Math.max(0, Math.min(innerWidth - 80, f.x + d[0]));
+      f.y = Math.max(0, Math.min(innerHeight - 40, f.y + d[1]));
+      panel.style.left = f.x + 'px';
+      panel.style.top = f.y + 'px';
+      write('uc-ui8-workspace', workspace);
+    });
   }
   for (const [id, panel] of panels) decorate(id, panel);
   function workspacePaint() {
-    // Panels floated as windows (workspace-ui.js) stay in their windows.
-    const floating = new Set(Array.isArray(workspace.floating) ? workspace.floating : []);
     const seen = new Set();
+    if (!workspace.floating || typeof workspace.floating !== 'object') workspace.floating = {};
+    const floating = workspace.floating;
+    for (const id of Object.keys(floating))
+      if (!panels.has(id) || workspace.hidden?.includes(id)) delete floating[id];
     for (const column of ['dockLeft', 'dockCenter', 'dockRight', 'dockBottom'])
       for (const id of Array.isArray(workspace.order?.[column]) ? workspace.order[column] : []) {
-        if (panels.has(id) && !seen.has(id) && !floating.has(id)) {
+        if (panels.has(id) && !seen.has(id) && !floating[id] && !detached.has(id)) {
           $(column).append(panels.get(id));
           seen.add(id);
         }
       }
     for (const [id, p] of panels) {
-      if (!seen.has(id) && !floating.has(id))
+      if (floating[id]) {
+        // Popped out: floats over the workspace until it is dragged onto a column.
+        if (p.parentElement !== document.body) document.body.append(p);
+        p.classList.add('panel-floating');
+        const f = floating[id];
+        p.style.left = f.x + 'px';
+        p.style.top = f.y + 'px';
+        p.style.width = f.w + 'px';
+        p.style.height = f.h + 'px';
+      } else {
+        if (p.classList.contains('panel-floating')) {
+          p.classList.remove('panel-floating');
+          // Back in a section it takes the room the section gives it, not the size it had floating.
+          delete workspace.heights?.[id];
+          p.style.height = '';
+        }
+        for (const k of ['left', 'top', 'width', 'maxHeight']) p.style[k] = '';
+      }
+      if (!seen.has(id) && !floating[id] && !detached.has(id))
         $(id === 'scenes' ? 'dockLeft' : id === 'layout' ? 'dockCenter' : 'dockRight').append(p);
       p.hidden =
         (Array.isArray(workspace.hidden) && workspace.hidden.includes(id)) ||
         (p.classList.contains('obs-panel') && !window.obsConnected);
       p.classList.toggle('resizable', !!workspace.unlocked);
-      p.firstElementChild.draggable = !!workspace.unlocked;
+      p.firstElementChild.draggable = false;
       p.style.setProperty(
         '--panel-color',
         workspace.colors?.[id] ||
@@ -700,7 +893,7 @@
           '#514366'
       );
       const h = workspace.heights?.[id];
-      p.style.height = Number.isFinite(h) && h >= 180 ? Math.min(h, 1500) + 'px' : '';
+      if (!floating[id]) p.style.height = Number.isFinite(h) && h >= 180 ? Math.min(h, 1500) + 'px' : '';
     }
     $('studioDocks').classList.toggle('wide', workspace.width === 'wide');
     $('workspaceWidth').value = workspace.width === 'wide' ? 'wide' : 'balanced';
@@ -744,6 +937,7 @@
         select.append(new Option(label, col));
       select.value = p.parentElement.id;
       select.onchange = () => {
+        delete workspace.floating?.[id];
         $(select.value).append(p);
         saveWorkspace();
       };
@@ -784,8 +978,228 @@
   document.addEventListener('pointerup', () => {
     if (!workspace.unlocked) return;
     workspace.heights = {};
-    for (const [id, p] of panels) if (p.style.height) workspace.heights[id] = p.offsetHeight;
+    for (const [id, p] of panels) {
+      const f = workspace.floating?.[id];
+      if (f) {
+        if (p.offsetWidth && p.offsetHeight) [f.w, f.h] = [p.offsetWidth, p.offsetHeight];
+      } else if (p.style.height) workspace.heights[id] = p.offsetHeight;
+    }
     write('uc-ui8-workspace', workspace);
+  });
+  // Pop a panel out of its column so it floats; drag its header onto a column to put it back.
+  let popped = 0;
+  function popOut(id) {
+    const p = panels.get(id);
+    if (!p) return;
+    workspace.hidden = (workspace.hidden || []).filter(n => n !== id);
+    const r = p.parentElement ? p.getBoundingClientRect() : null,
+      shown = r && r.width > 0 && r.height > 0 && p.parentElement !== document.body;
+    const w = Math.round(Math.min(shown ? r.width : 360, 640, innerWidth - 40)),
+      h = Math.round(Math.min(Math.max(shown ? r.height : 280, 240), 600, innerHeight - 100));
+    const step = (popped++ % 6) * 28;
+    workspace.floating ??= {};
+    workspace.floating[id] = {
+      x: Math.max(0, Math.min(innerWidth - w - 10, shown ? r.left + 24 : 120 + step)),
+      y: Math.max(40, Math.min(innerHeight - h - 10, shown ? r.top + 24 : 110 + step)),
+      w,
+      h
+    };
+    saveWorkspace();
+  }
+  function removePanel(id) {
+    workspace.hidden = [...new Set([...(workspace.hidden || []), id])];
+    delete workspace.floating?.[id];
+    saveWorkspace();
+  }
+  // ---- A panel in its own window (for a second monitor) ----
+  // The panel is moved into a separate window; its buttons and sliders keep working because the same page code
+  // runs them. While it is away, lookups by id and selector in the main window also look in those windows, so the
+  // rest of the app still finds it. Closing the window, or "Return to main window", puts the panel back where it
+  // was. Windows are not remembered across restarts: after a restart the panel is back in its section.
+  const realDoc = {
+    getElementById: document.getElementById,
+    querySelector: document.querySelector,
+    querySelectorAll: document.querySelectorAll
+  };
+  const openDocs = () => [...detached.values()].map(d => d.win.document).filter(d => d);
+  document.getElementById = function (name) {
+    return (
+      realDoc.getElementById.call(document, name) ||
+      openDocs()
+        .map(d => d.getElementById(name))
+        .find(Boolean) ||
+      null
+    );
+  };
+  document.querySelector = function (selector) {
+    return (
+      realDoc.querySelector.call(document, selector) ||
+      openDocs()
+        .map(d => d.querySelector(selector))
+        .find(Boolean) ||
+      null
+    );
+  };
+  document.querySelectorAll = function (selector) {
+    const found = [...realDoc.querySelectorAll.call(document, selector)];
+    for (const d of openDocs()) found.push(...d.querySelectorAll(selector));
+    return found;
+  };
+  // The focused element, wherever it is (sliders being dragged must not be redrawn under the pointer).
+  const realActive = Object.getOwnPropertyDescriptor(Document.prototype, 'activeElement').get;
+  Object.defineProperty(document, 'activeElement', {
+    configurable: true,
+    get() {
+      for (const d of openDocs())
+        if (d.hasFocus() && d.activeElement && d.activeElement !== d.body) return d.activeElement;
+      return realActive.call(document);
+    }
+  });
+  function detach(id) {
+    const panel = panels.get(id);
+    if (!panel || detached.has(id)) return;
+    if (id === 'layout') return note('The stream layout editor has to stay in the main window.');
+    const slot = panel.getBoundingClientRect(),
+      size = `popup=yes,width=${Math.round(Math.max(300, slot.width || 360))},height=${Math.round(Math.max(260, slot.height || 420))},left=${Math.round(window.screenX + 60)},top=${Math.round(window.screenY + 60)}`;
+    let win = null;
+    try {
+      win = window.open('about:blank', 'uc-panel-' + id, size);
+    } catch {}
+    if (!win?.document) return note('The new window could not be opened.');
+    const doc = win.document;
+    doc.title = titles[id] + ' · UniversalCollab';
+    const head = doc.head || doc.documentElement.appendChild(doc.createElement('head')),
+      body = doc.body || doc.documentElement.appendChild(doc.createElement('body'));
+    for (const [k, v] of Object.entries({ charset: 'utf-8' }))
+      head.append(Object.assign(doc.createElement('meta'), { [k]: v }));
+    // The same look: the theme's recoloured copies, or the app's own stylesheets.
+    if (!window.appTheme?.styleWindow?.(win))
+      for (const link of document.querySelectorAll('link[rel=stylesheet]')) {
+        const copy = doc.createElement('link');
+        copy.rel = 'stylesheet';
+        copy.href = link.href;
+        head.append(copy);
+      }
+    body.className = 'detached-window';
+    const bar = doc.createElement('div'),
+      back = doc.createElement('button');
+    bar.className = 'detached-bar';
+    back.type = 'button';
+    back.textContent = 'Return to main window';
+    bar.append(back);
+    body.append(bar);
+    const from = {
+      column: panel.parentElement?.id || '',
+      next:
+        [...(panel.parentElement?.children || [])]
+          .slice([...(panel.parentElement?.children || [])].indexOf(panel) + 1)
+          .find(n => n.dataset?.dock)?.dataset.dock || '',
+      floating: workspace.floating?.[id] ? { ...workspace.floating[id] } : null
+    };
+    delete workspace.floating?.[id];
+    detached.set(id, { win, from });
+    panel.classList.remove('panel-floating');
+    panel.classList.add('panel-detached');
+    for (const k of ['left', 'top', 'width', 'height', 'flex']) panel.style[k] = '';
+    body.append(panel);
+    back.onclick = () => attach(id);
+    win.addEventListener('pagehide', () => attach(id, true));
+    saveWorkspace();
+    note(titles[id] + ' is in its own window. Drag that window to another monitor.');
+  }
+  function attach(id, closing = false) {
+    const entry = detached.get(id),
+      panel = panels.get(id);
+    if (!entry) return;
+    detached.delete(id);
+    panel.classList.remove('panel-detached');
+    if (entry.from.floating) workspace.floating[id] = entry.from.floating;
+    else {
+      const column = $(entry.from.column) || $('dockRight'),
+        next = [...column.children].find(n => n.dataset?.dock === entry.from.next);
+      if (next) column.insertBefore(panel, next);
+      else column.append(panel);
+    }
+    saveWorkspace();
+    if (!closing)
+      try {
+        entry.win.close();
+      } catch {}
+  }
+  // Closing the main window closes the panel windows with it.
+  window.addEventListener('beforeunload', () => {
+    for (const [id, entry] of [...detached]) {
+      detached.delete(id);
+      try {
+        entry.win.close();
+      } catch {}
+    }
+  });
+
+  // Right-click a panel header: Pop out (or Dock back) and Remove.
+  const panelContext = make('div');
+  panelContext.id = 'panelContext';
+  panelContext.hidden = true;
+  document.body.append(panelContext);
+  document.addEventListener('contextmenu', e => {
+    const handle = e.target.closest?.('.dock-handle');
+    const id = handle?.parentElement?.dataset.dock;
+    if (!id || !panels.has(id)) return;
+    e.preventDefault();
+    const done = fn => () => {
+      panelContext.hidden = true;
+      fn();
+    };
+    const floating = !!workspace.floating?.[id];
+    panelContext.replaceChildren(
+      button(
+        floating ? 'Dock back' : 'Pop out',
+        done(() => {
+          if (floating) {
+            delete workspace.floating[id];
+            saveWorkspace();
+          } else popOut(id);
+        })
+      ),
+      ...(id === 'layout'
+        ? []
+        : [
+            button(
+              'Open in a new window',
+              done(() => detach(id))
+            )
+          ]),
+      ...(floating
+        ? [
+            ['Dock left', 'dockLeft'],
+            ['Dock center', 'dockCenter'],
+            ['Dock right', 'dockRight'],
+            ['Dock bottom', 'dockBottom']
+          ].map(([label, column]) =>
+            button(
+              label,
+              done(() => {
+                delete workspace.floating[id];
+                $(column).append(panels.get(id));
+                saveWorkspace();
+              })
+            )
+          )
+        : []),
+      button(
+        'Remove',
+        done(() => removePanel(id))
+      )
+    );
+    panelContext.style.left = Math.max(0, Math.min(innerWidth - 150, e.clientX)) + 'px';
+    panelContext.style.top = Math.max(0, Math.min(innerHeight - (floating ? 260 : 120), e.clientY)) + 'px';
+    panelContext.hidden = false;
+  });
+  document.addEventListener('pointerdown', e => {
+    if (!panelContext.contains(e.target)) panelContext.hidden = true;
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') panelContext.hidden = true;
   });
   $('workspaceUnlocked').onchange = () => {
     workspace.unlocked = $('workspaceUnlocked').checked;
@@ -966,6 +1380,11 @@
   if (onboarding) setPage('settings');
   window.workspaceUI = {
     getWorkspace: () => workspace,
+    popOut,
+    removePanel,
+    detach,
+    attach,
+    detached: id => detached.has(id),
     setPanelVisible: (id, show) => {
       workspace.hidden = (workspace.hidden || []).filter(n => n !== id);
       if (!show) workspace.hidden.push(id);

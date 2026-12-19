@@ -172,7 +172,9 @@ app.whenReady().then(() => {
       e.returnValue = { ok: false };
     }
   });
-  require('./overlays.cjs').start({ app, ipcMain, guard, clipboard });
+  // Chat voice (tts.cjs / chat-voice.js): speech files for the OBS browser source served by the overlays.
+  const chatVoice = require('./tts.cjs').start({ app, ipcMain, guard });
+  require('./overlays.cjs').start({ app, ipcMain, guard, clipboard, voice: chatVoice });
   // Go-live announcements to Discord (announce.cjs / announce.js).
   require('./announce.cjs').start({ app, ipcMain, guard, safeStorage });
   // Stream labels (stream-labels.cjs / stream-labels.js): text files for OBS Text sources.
@@ -341,7 +343,8 @@ app.whenReady().then(() => {
     });
   }
   win.setMenu(null);
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Panels in their own windows, e.g. on a second monitor (panel-windows.cjs).
+  require('./panel-windows.cjs').start(win);
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.webContents.on('will-attach-webview', e => e.preventDefault());
   ownerKeys = new relayOwner.OwnerKeys({ directory: app.getPath('userData'), safeStorage });

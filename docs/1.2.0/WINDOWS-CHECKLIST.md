@@ -53,9 +53,8 @@ You need:
 
 ## 2b3. Panels (UI rework)
 
-- [ ] Every panel's title bar shows a grip (⠿) and ⋯. ⋯ (or right-click the title bar): Move to left / centre / right / bottom moves it; Move up / down (left / right in the bottom row) changes its place; the layout is kept after restarting.
-- [ ] ⋯ → Float as a window: the panel becomes a window (move, resize, Pin back into a column). Close it or ⋯ → Put back in the layout: it returns. A floated panel is still floating after restarting.
-- [ ] ⋯ → Hide: the panel goes; Panels menu shows it again.
+- [ ] Panels use main's rework (1.2.0-preview.56): drag a panel's title bar to a column (start, middle or end); right-click a title bar → Pop out floats it, Dock back returns it, Open in a new window puts it in its own window (e.g. on a second monitor), Remove hides it.
+- [ ] Chat settings → Read chat aloud (chat voice from main): Test speaks; the OBS link plays it on stream; volume and Mute work.
 - [ ] With a small window (e.g. 1366×768) Stream controls scrolls to show Destination health; every panel scrolls when it is too small, with its title bar staying at the top.
 - [ ] The dividers between panels and columns show a short line and light up under the mouse.
 

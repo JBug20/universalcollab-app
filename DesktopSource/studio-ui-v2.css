@@ -792,6 +792,7 @@ main {
 #dockCenter {
   grid-column: 2;
   grid-row: 1;
+  flex-direction: row;
 }
 #dockRight {
   grid-column: 3;
@@ -1324,7 +1325,8 @@ body.onboarding #manageOBS {
   cursor: row-resize;
   min-height: 7px;
 }
-#dockBottom > .panel-separator {
+#dockBottom > .panel-separator,
+#dockCenter > .panel-separator {
   cursor: col-resize;
   min-width: 7px;
   min-height: 0;
@@ -1707,18 +1709,21 @@ body.onboarding #manageOBS {
 /* Start Recording and Clip side by side (obs-ui.js). */
 .record-clip-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .record-clip-row[hidden] {
   display: none;
 }
 #streamsPanel .record-clip-row #obsRecord {
-  flex: 1;
+  flex: 1 1 110px;
   min-width: 0;
 }
-#streamsPanel .record-clip-row #obsClip {
-  flex: 0 0 64px;
-  width: 64px;
+/* Pause, Clip and Mark share the next line when Recording needs the room (they are small buttons). */
+#streamsPanel .record-clip-row #obsRecordPause,
+#streamsPanel .record-clip-row #obsClip,
+#streamsPanel .record-clip-row #streamMark {
+  flex: 1 1 52px;
   min-width: 0;
 }
 #obsClipNote {
@@ -1771,6 +1776,174 @@ body.onboarding #manageOBS {
   padding: 4px 0;
   border-top: 1px solid #343847;
   font-size: 12px;
+}
+/* Popped-out panels float over the workspace until dragged onto a column. */
+.panel-floating {
+  position: fixed;
+  z-index: 70;
+  margin: 0;
+  min-width: 240px;
+  min-height: 160px;
+  overflow: auto;
+  resize: both;
+  box-shadow: 0 12px 40px #000a;
+}
+.panel-floating[hidden] {
+  display: none;
+}
+.panel-floating > .dock-handle {
+  display: block;
+  cursor: move;
+  touch-action: none;
+}
+#panelContext {
+  position: fixed;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #242130;
+  border: 1px solid #ae8ae4;
+  padding: 5px;
+  border-radius: 6px;
+}
+#panelContext[hidden] {
+  display: none;
+}
+/* Chat voice (chat-voice.js): the dropdown in Chat settings and the volume in the audio panel. */
+.chat-voice-settings {
+  margin-top: 12px;
+}
+.chat-voice-settings label {
+  display: block;
+}
+.chat-voice-settings label.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.chat-voice-settings textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  background: #13121c;
+  color: inherit;
+  border: 1px solid #4a415e;
+  border-radius: 8px;
+  padding: 10px;
+  font: inherit;
+  resize: vertical;
+}
+.chat-voice-settings .chat-voice-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+}
+.chat-voice-settings .chat-voice-row input[type='range'] {
+  flex: 1;
+  min-width: 120px;
+}
+.chat-voice-settings .chat-voice-percent {
+  min-width: 3.5em;
+  text-align: right;
+  font-size: 12px;
+}
+/* A floating panel held over a section: the section lights up and says what releasing does. */
+.studio-column.dock-ready {
+  outline: 3px solid #6ee7a8;
+  background: #1f3a2f;
+  position: relative;
+}
+.studio-column.dock-ready::after {
+  content: 'Release to dock here';
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: #6ee7a8;
+  color: #0e1a14;
+  font-weight: 700;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* The panel being moved by its header: a small label that follows the pointer. */
+.panel-ghost {
+  position: fixed;
+  z-index: 200;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #6c4bb0;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: none;
+  box-shadow: 0 4px 14px #0008;
+}
+.chat-voice-settings .chat-voice-row strong {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.chat-voice-settings .chat-voice-row button {
+  min-height: 26px;
+  padding: 3px 10px;
+  font-size: 11px;
+}
+/* Where a dragged panel will land in a section: a bar on the edge it will take. */
+.drop-line {
+  position: fixed;
+  z-index: 190;
+  border-radius: 2px;
+  background: #6ee7a8;
+  box-shadow: 0 0 8px #6ee7a8;
+  pointer-events: none;
+}
+.drop-line[hidden] {
+  display: none;
+}
+/* Panels in a section fill its height (side-by-side sections) or its width (stacked ones). */
+.studio-column > .card {
+  align-self: stretch;
+}
+/* A panel in its own window (studio-ui-v2.js): the panel fills the window under a thin bar. */
+body.detached-window {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  margin: 0;
+  overflow: hidden;
+  background: #101017;
+}
+.detached-window .detached-bar {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 6px;
+  background: #181a24;
+  border-bottom: 1px solid #444050;
+}
+.detached-window .detached-bar button {
+  font-size: 11px;
+  padding: 3px 10px;
+}
+.detached-window .panel-detached {
+  flex: 1 1 0;
+  min-height: 0;
+  width: auto;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  overflow: auto;
+  resize: none;
+}
+.detached-window .panel-detached[hidden] {
+  display: none;
 }
 /* Tool windows (tool-windows.js): floating, movable, resizable from every edge, contents scroll under the title bar;
    or pinned into a layout column as a panel. */
@@ -2115,37 +2288,6 @@ dialog.tool-search[open] {
   top: 0;
   z-index: 6;
 }
-/* The title bar's grip shows the panel can be dragged; ⋯ opens Move to / Float / Hide. */
-.dock-handle.has-grip::before {
-  content: '⠿';
-  margin-right: 6px;
-  opacity: 0.55;
-  font-size: 14px;
-  letter-spacing: -1px;
-}
-.dock-handle.has-grip {
-  gap: 6px;
-  justify-content: flex-start;
-}
-/* The panel's own buttons (and ⋯) sit at the right. */
-.dock-handle.has-grip > :first-child {
-  margin-left: auto;
-}
-.dock-handle .panel-menu-button {
-  order: 99;
-  margin: 0 0 0 4px;
-  min-height: 22px;
-  padding: 0 8px;
-  font-size: 14px;
-  line-height: 1;
-  background: #ffffff14;
-  border: 1px solid #ffffff26;
-  border-radius: 5px;
-  cursor: pointer;
-}
-.dock-handle .panel-menu-button:hover {
-  background: #ffffff33;
-}
 /* Dividers: a visible line in the middle, easy to grab, brighter under the pointer. */
 .panel-separator {
   background:
@@ -2172,24 +2314,4 @@ dialog.tool-search[open] {
 .dock-divider:hover,
 .dock-divider:focus {
   background: #aa7bda;
-}
-/* A panel floated as a window. */
-dialog.panel-window[open] > .uc-window-body {
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-dialog.panel-window .panel-floating {
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  border: 0;
-  border-radius: 0;
-}
-/* Its title strip stays: it carries the panel's own buttons and ⋯ (Put back in the layout). */
-dialog.panel-window .panel-floating > .dock-handle {
-  cursor: default;
 }
