@@ -16,7 +16,7 @@
       };
     if (!st.on)
       return {
-        text: 'Off: collaborators see your whole stream in their POV boxes. Choose a scene and Set up POV feed.',
+        text: 'Off: collaborators see your whole stream in their POV boxes. Click Set up POV feed: it copies your current scene without your VTuber model, alerts and chat.',
         bad: false
       };
     const fps = st.fps ? `, ${st.fps} fps` : '';
@@ -57,7 +57,9 @@
     };
     let status = null,
       liveSince = 0,
-      busy = false;
+      busy = false,
+      // Why the last action failed: shown until something is changed or an action succeeds.
+      problem = '';
     const fill = (select, names, value, empty) => {
       select.replaceChildren(new Option(empty, ''), ...names.map(n => new Option(n, n)));
       select.value = names.includes(value) ? value : '';
@@ -65,12 +67,17 @@
     function paint() {
       const st = status;
       const names = st?.scenes || [];
-      fill(
-        $('obsPovScene'),
-        names,
-        st?.on ? st.scene : pref.scene,
-        names.length ? 'Choose a scene…' : 'Connect OBS'
-      );
+      // Refilled only when OBS's scenes change, so a choice being made is not reset.
+      const sceneSig = names.join('\n') + '|' + (st?.on ? st.scene : '');
+      if ($('obsPovScene').dataset.sig !== sceneSig) {
+        $('obsPovScene').dataset.sig = sceneSig;
+        fill(
+          $('obsPovScene'),
+          names,
+          st?.on ? st.scene : pref.scene,
+          names.length ? 'Automatic: my current scene without the model' : 'Connect OBS'
+        );
+      }
       if (!$('obsPovFrom').options.length || $('obsPovFrom').dataset.sig !== names.join('\n')) {
         $('obsPovFrom').dataset.sig = names.join('\n');
         fill($('obsPovFrom'), names, $('obsPovFrom').value, 'Choose a scene…');
@@ -86,8 +93,8 @@
         povFeed: !!s?.povFeed,
         seconds: liveSince ? (Date.now() - liveSince) / 1000 : 0
       });
-      $('obsPovInfo').textContent = d.text;
-      $('obsPovInfo').classList.toggle('bad', d.bad);
+      $('obsPovInfo').textContent = problem || d.text;
+      $('obsPovInfo').classList.toggle('bad', !!problem || d.bad);
       $('obsPovOff').disabled = !st?.on || busy;
       $('obsPovOn').disabled = busy || !window.obsConnected;
       $('obsPovOn').textContent = st?.on ? 'Apply changes' : 'Set up POV feed';
@@ -109,17 +116,18 @@
       busy = true;
       paint();
       try {
+        problem = '';
         await fn();
       } catch (e) {
-        note(e.message || 'The POV feed could not be changed.');
-        $('obsPovInfo').textContent = e.message || 'The POV feed could not be changed.';
-        $('obsPovInfo').classList.add('bad');
+        problem = e.message || 'The POV feed could not be changed.';
+        note(problem);
       } finally {
         busy = false;
         await refresh();
       }
     }
     $('obsPovScene').onchange = () => {
+      problem = '';
       pref.scene = $('obsPovScene').value;
       save();
     };
@@ -172,8 +180,17 @@
     setInterval(() => void autoStart(), 2000);
     $('obsPovOn').onclick = () =>
       act(async () => {
-        const scene = $('obsPovScene').value;
-        if (!scene) throw Error('Choose the OBS scene for your POV feed (or make one from another scene).');
+        let scene = $('obsPovScene').value;
+        // One click: no scene chosen → copy the scene on air, leaving out models, alerts and chat.
+        if (!scene) {
+          const from = window.obsProgramScene;
+          if (!from) throw Error('Switch OBS to your main scene first, or choose a POV scene.');
+          const r = await call('editor-state', { sceneName: from });
+          const leaveOut = (r.items || []).map(it => it.sourceName).filter(n => LEAVE.test(n));
+          const made = await call('pov-make-scene', { from, leaveOut });
+          scene = made.scene;
+          note(`Made "${scene}"` + (made.left.length ? ' without ' + made.left.join(', ') : '') + '.');
+        }
         pref = {
           ...pref,
           scene,

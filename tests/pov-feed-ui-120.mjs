@@ -44,6 +44,37 @@ try {
   );
   assert.equal(await page.locator('#obsPovSize').inputValue(), '720', '720p by default');
   assert.equal(await page.locator('#obsPovFps').inputValue(), '30', '30 fps by default');
+  // One click, no scene chosen: the scene on air is copied without the model, then set up.
+  await page.evaluate(() => (window.obsProgramScene = 'Game'));
+  await page.locator('#obsPovOn').click();
+  await page.waitForFunction(() => calls.some(c => c.obs === 'pov-setup'));
+  assert.deepEqual(
+    await page.evaluate(() =>
+      (({ from, leaveOut }) => ({ from, leaveOut }))(calls.find(c => c.obs === 'pov-make-scene').input)
+    ),
+    {
+      from: 'Game',
+      leaveOut: ['VTube Studio']
+    }
+  );
+  assert.equal(await page.evaluate(() => calls.find(c => c.obs === 'pov-setup').input.scene), 'Game POV');
+  await page.waitForFunction(() =>
+    /^On: while you stream, "Game POV"/.test(document.getElementById('obsPovInfo').textContent)
+  );
+  await page.locator('#obsPovOff').click();
+  await page.waitForFunction(() =>
+    /collaborators see your whole stream/.test(document.getElementById('obsPovInfo').textContent)
+  );
+  await page.evaluate(() => (calls.length = 0));
+  // A failure's reason stays on screen (not wiped by the next refresh).
+  await page.evaluate(() => (window.obsProgramScene = ''));
+  await page.locator('#obsPovScene').selectOption('');
+  await page.locator('#obsPovOn').click();
+  await page.waitForFunction(() =>
+    /Switch OBS to your main scene first/.test(document.getElementById('obsPovInfo').textContent)
+  );
+  await page.waitForTimeout(5500);
+  assert.match(await page.locator('#obsPovInfo').textContent(), /Switch OBS to your main scene/);
   // Make a POV scene from Game: the model is ticked to leave out.
   await box.locator('summary').click();
   await page.locator('#obsPovFrom').selectOption('Game');

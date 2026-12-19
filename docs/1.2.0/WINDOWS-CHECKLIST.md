@@ -67,6 +67,7 @@ You need:
 ## 2d. POV feed (needs relay 1.2.0-preview.2)
 
 - [ ] Install relay 1.2.0-preview.2 on the server (UniversalCollab-ServerUpdate-1.2.0-preview.2.zip, see its UPDATE notes). Tools → Relay Admin shows the new version; Kick still stays connected and the status bar still shows My storage.
+- [ ] One click (1.2.0-preview.55): with OBS on your main scene and POV scene left on "Automatic", Set up POV feed makes "<scene> POV" without your VTuber model/alerts/chat and sets it up. If it can't, the reason stays under the buttons.
 - [ ] Settings → OBS → POV feed → Make a POV scene from another scene: choose your game scene; your VTuber model (and alerts/chat) are ticked to leave out. Make POV scene adds "<scene> POV" in OBS with everything else in the same places.
 - [ ] Choose the POV scene, 1280×720 and 30 fps, Set up POV feed. OBS → the scene → Filters shows "UniversalCollab POV feed" (Source Record, Stream mode: Streaming).
 - [ ] Start the stream: Settings → OBS → POV feed says "The relay is receiving it". In a collaborator's stream your POV box shows the POV scene (no model) within a few seconds; your own stream is unchanged.
