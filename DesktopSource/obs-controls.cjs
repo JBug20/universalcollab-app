@@ -24,6 +24,9 @@ const CAPTURE_KINDS = /^(dshow_input|av_capture_input|macos-avcapture|v4l2_input
 // own while another scene is streamed. UniversalCollab puts one Source Record filter, "UniversalCollab recording",
 // on the chosen scene and starts or stops it by switching its record mode between Always and None (the same thing
 // the plugin's own record_start / record_stop do). The file goes to OBS's recordings folder.
+// POV feed (povSetup): the filter's name, and the bitrate in kb/s at 30 and 60 fps for each height.
+const POV_FILTER = 'UniversalCollab POV feed';
+const POV_SIZES = { 540: [1500, 2500], 720: [2500, 4000], 1080: [4500, 6000] };
 const SCENE_FILTER = 'UniversalCollab recording',
   SOURCE_RECORD = 'source_record_filter',
   SOURCE_RECORD_PAGE = 'https://obsproject.com/forum/resources/source-record.1285/';
@@ -447,6 +450,158 @@ class OBSControls {
   // When OBS connects: a recording-scene recording UniversalCollab did not start (OBS started it by itself from a
   // filter left on "Always") is stopped. One UniversalCollab did start (it or OBS restarted while recording) carries
   // on and is shown. { stopped: [scenes], adopted: scene | '' }.
+  // ---- POV feed (1.2.0) ----
+  // A second, lighter stream of one OBS scene (usually the game without on-screen extras such as a VTuber model),
+  // sent to the relay at the same address with "/pov" after the key while OBS streams. The relay shows it in other
+  // people's POV boxes instead of this person's main feed. Made with a Source Record filter on that scene ("Stream
+  // while streaming"), scaled to the chosen size and frame rate, with the same encoder as the stream.
+  async povScenes() {
+    const { scenes } = await this.call('GetSceneList');
+    const found = [];
+    for (const { sceneName } of scenes) {
+      const f = await this.call('GetSourceFilter', { sourceName: sceneName, filterName: POV_FILTER }).catch(
+        () => null
+      );
+      if (f?.filterKind === SOURCE_RECORD) found.push({ scene: sceneName, filter: f });
+    }
+    return { scenes: scenes.map(s => s.sceneName), found };
+  }
+  async povStatus() {
+    const installed = await this.sourceRecordInstalled();
+    const { scenes, found } = await this.povScenes();
+    const f = found[0];
+    const s = f?.filter.filterSettings || {};
+    const video = f ? await this.call('GetVideoSettings').catch(() => null) : null;
+    const base = video ? video.fpsNumerator / (video.fpsDenominator || 1) : 0;
+    return {
+      fps: base ? Math.round(base / (Number(s.frame_rate_divisor) || 1)) : 0,
+      installed,
+      scenes,
+      on: !!(f && f.filter.filterEnabled && Number(s.stream_mode) === 2),
+      scene: f?.scene || '',
+      width: Number(s.width) || 0,
+      height: Number(s.height) || 0,
+      divisor: Number(s.frame_rate_divisor) || 1,
+      bitrate: Number(s.bitrate) || 0
+    };
+  }
+  async povSetup(i = {}) {
+    const scene = typeof i.scene === 'string' ? i.scene : '';
+    const height = POV_SIZES[i.height] ? Number(i.height) : 720;
+    const fps = Number(i.fps) === 60 ? 60 : 30;
+    if (typeof i.server !== 'string' || !/^rtmps?:\/\//.test(i.server) || typeof i.key !== 'string' || !i.key)
+      throw Error('Connect to the relay first.');
+    if ((await this.sourceRecordInstalled()) === false) throw Error(SOURCE_RECORD_MISSING);
+    const { scenes, found } = await this.povScenes();
+    if (!scenes.includes(scene)) throw Error('Choose the OBS scene for your POV feed.');
+    const video = await this.call('GetVideoSettings');
+    const base = video.fpsNumerator / (video.fpsDenominator || 1) || 60;
+    const even = n => Math.max(2, Math.round(n / 2) * 2);
+    const width = even((height * (video.baseWidth || 1920)) / (video.baseHeight || 1080));
+    const param = async (parameterCategory, parameterName) =>
+      (await this.call('GetProfileParameter', { parameterCategory, parameterName }).catch(() => ({})))
+        .parameterValue || '';
+    const advanced = (await param('Output', 'Mode')) === 'Advanced';
+    let encoder = advanced ? await param('AdvOut', 'Encoder') : await param('SimpleOutput', 'StreamEncoder');
+    // The relay needs H.264; Source Record takes OBS's encoder names and the Simple mode short names alike.
+    if (!encoder || /hevc|h265|av1/i.test(encoder)) encoder = /nvenc/i.test(encoder) ? 'nvenc' : 'x264';
+    const settings = {
+      record_mode: 0,
+      stream_mode: 2,
+      server: i.server,
+      key: i.key + '/pov',
+      encoder,
+      rate_control: 'CBR',
+      bitrate: POV_SIZES[height][fps === 60 ? 1 : 0],
+      keyint_sec: 2,
+      scale: true,
+      width,
+      height,
+      scale_type: 2,
+      frame_rate_divisor: Math.max(1, Math.round(base / fps)),
+      different_audio: false
+    };
+    // One POV feed: a filter left on another scene is taken off it.
+    for (const f of found)
+      if (f.scene !== scene)
+        await this.call('RemoveSourceFilter', { sourceName: f.scene, filterName: POV_FILTER }).catch(
+          () => {}
+        );
+    if (found.some(f => f.scene === scene))
+      await this.call('SetSourceFilterSettings', {
+        sourceName: scene,
+        filterName: POV_FILTER,
+        filterSettings: settings,
+        overlay: true
+      });
+    else
+      try {
+        await this.call('CreateSourceFilter', {
+          sourceName: scene,
+          filterName: POV_FILTER,
+          filterKind: SOURCE_RECORD,
+          filterSettings: settings
+        });
+      } catch (e) {
+        if (e.obsCode === 607) throw Error(SOURCE_RECORD_MISSING);
+        throw e;
+      }
+    await this.call('SetSourceFilterEnabled', {
+      sourceName: scene,
+      filterName: POV_FILTER,
+      filterEnabled: true
+    });
+    return {
+      scene,
+      width,
+      height,
+      fps: Math.round(base / settings.frame_rate_divisor),
+      bitrate: settings.bitrate
+    };
+  }
+  async povOff() {
+    const { found } = await this.povScenes();
+    for (const f of found)
+      await this.call('RemoveSourceFilter', { sourceName: f.scene, filterName: POV_FILTER }).catch(() => {});
+    return { on: false, removed: found.map(f => f.scene) };
+  }
+  // A POV scene made from another one: the same sources, in the same places and order, leaving out the chosen ones
+  // (a VTuber model, alerts…). The sources are shared, not copied, so they keep their settings.
+  async povMakeScene(i = {}) {
+    const from = typeof i.from === 'string' ? i.from : '';
+    const leave = new Set(Array.isArray(i.leaveOut) ? i.leaveOut.filter(n => typeof n === 'string') : []);
+    const { scenes } = await this.call('GetSceneList');
+    if (!scenes.some(s => s.sceneName === from)) throw Error('Choose the scene to make the POV scene from.');
+    let name = (from + ' POV').slice(0, 200);
+    for (let n = 2; scenes.some(s => s.sceneName === name); n++) name = `${from} POV ${n}`.slice(0, 200);
+    const { sceneItems } = await this.call('GetSceneItemList', { sceneName: from });
+    await this.call('CreateScene', { sceneName: name });
+    // Bottom to top, so the order matches.
+    const items = [...sceneItems].sort((a, b) => (a.sceneItemIndex ?? 0) - (b.sceneItemIndex ?? 0));
+    for (const it of items) {
+      if (leave.has(it.sourceName)) continue;
+      const t = await this.call('GetSceneItemTransform', {
+        sceneName: from,
+        sceneItemId: it.sceneItemId
+      }).catch(() => null);
+      const { sceneItemId } = await this.call('CreateSceneItem', {
+        sceneName: name,
+        sourceName: it.sourceName,
+        sceneItemEnabled: it.sceneItemEnabled !== false
+      });
+      try {
+        if (t?.sceneItemTransform)
+          await this.call('SetSceneItemTransform', {
+            sceneName: name,
+            sceneItemId,
+            sceneItemTransform: itemTransform(t.sceneItemTransform)
+          });
+      } catch {
+        /* an unusual position stays at OBS's default; the source is still there */
+      }
+    }
+    return { scene: name, left: [...leave].filter(n => sceneItems.some(s => s.sourceName === n)) };
+  }
   async sceneLeftovers() {
     const { scenes } = await this.call('GetSceneList');
     const mark = this.marker.get();
@@ -655,6 +810,7 @@ class OBSControls {
       video,
       recShared,
       captures: await this.captures().catch(() => []),
+      pov: await this.povStatus().catch(() => null),
       streaming: !!stream?.outputActive,
       recording: !!record?.outputActive,
       replay: replay && {
@@ -966,6 +1122,10 @@ class OBSControls {
     if (op === 'record-split') return this.split();
     if (op === 'record-start') return this.recordStart(i);
     if (op === 'scene-rec-leftovers') return this.sceneLeftovers();
+    if (op === 'pov-status') return this.povStatus();
+    if (op === 'pov-setup') return this.povSetup(i);
+    if (op === 'pov-off') return this.povOff();
+    if (op === 'pov-make-scene') return this.povMakeScene(i);
     if (op === 'record-stop') return this.recordStop(i);
     if (op === 'stream-stop') return this.call('StopStream');
     if (op === 'studio-mode') {
@@ -1093,6 +1253,8 @@ class OBSControls {
   }
 }
 module.exports = {
+  POV_FILTER,
+  POV_SIZES,
   rebuildFilter,
   OBSControls,
   SCENE_FILTER,

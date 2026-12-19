@@ -59,6 +59,17 @@ You need:
 - [ ] With a small window (e.g. 1366×768) Stream controls scrolls to show Destination health; every panel scrolls when it is too small, with its title bar staying at the top.
 - [ ] The dividers between panels and columns show a short line and light up under the mouse.
 
+## 2d. POV feed (needs relay 1.2.0-preview.2)
+
+- [ ] Install relay 1.2.0-preview.2 on the server (UniversalCollab-ServerUpdate-1.2.0-preview.2.zip, see its UPDATE notes). Tools → Relay Admin shows the new version; Kick still stays connected and the status bar still shows My storage.
+- [ ] Settings → OBS → POV feed → Make a POV scene from another scene: choose your game scene; your VTuber model (and alerts/chat) are ticked to leave out. Make POV scene adds "<scene> POV" in OBS with everything else in the same places.
+- [ ] Choose the POV scene, 1280×720 and 30 fps, Set up POV feed. OBS → the scene → Filters shows "UniversalCollab POV feed" (Source Record, Stream mode: Streaming).
+- [ ] Start the stream: Settings → OBS → POV feed says "The relay is receiving it". In a collaborator's stream your POV box shows the POV scene (no model) within a few seconds; your own stream is unchanged.
+- [ ] Stop OBS's POV feed (Turn off): within a few seconds collaborators' POV box shows your whole stream again.
+- [ ] Automatic start: with a POV scene chosen and "Start my POV feed automatically" ticked, reconnect to the relay: the notice says "POV feed ready". After Turn off it does not come back by itself.
+- [ ] Check stream readiness lists the POV feed among the encodes; Connection test leaves room for it; OBS Stats shows no extra lag at 720p 30 fps.
+- [ ] Try 1920×1080 and 60 fps: it works; the load check and Connection test account for the extra.
+
 ## 2c. OBS scenes in the main window (UI rework)
 
 - [ ] With OBS connected, the Stream layout panel's title bar shows **OBS scene** and **Relay layout**. Click OBS scene: the main preview shows the OBS scene on OBS's program with its sources outlined, and the sources list beside it. The choice is kept after restarting the app.

@@ -38,6 +38,14 @@
       });
     const vr = d.verticalRecord;
     if (vr?.installed && vr.canvas) enc.push({ what: 'vertical recording', w: 1080, h: 1920, fps });
+    // The POV feed (Settings → OBS) is encoded while streaming too.
+    if (d.pov?.on && d.pov.width && d.pov.height)
+      enc.push({
+        what: 'POV feed',
+        w: d.pov.width,
+        h: d.pov.height,
+        fps: d.pov.fps || fps / (d.pov.divisor || 1)
+      });
     const mpx = enc.reduce((t, e) => t + (e.w * e.h * e.fps) / 1e6, 0);
     return { fps, enc, mpx, base: { w: bw, h: bh } };
   }

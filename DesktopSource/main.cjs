@@ -764,7 +764,7 @@ app.whenReady().then(() => {
           if (failed) throw Error(failed);
           return { ok: true, data: { directory: dir } };
         }
-        if (!['configure', 'start'].includes(op))
+        if (!['configure', 'start', 'pov-setup'].includes(op))
           return { ok: true, data: await obsControls.handle(op, input) };
         const saved = servers.load(),
           server = saved.servers.find(s => s.key === saved.selectedKey);
@@ -797,6 +797,16 @@ app.whenReady().then(() => {
           secrets.obsKey.length > 4096
         )
           throw Error('Invalid relay OBS settings.');
+        // POV feed (obs-controls.cjs povSetup): the same relay address, with "/pov" after the key.
+        if (op === 'pov-setup')
+          return {
+            ok: true,
+            data: await obsControls.handle('pov-setup', {
+              ...input,
+              server: secrets.obsServer,
+              key: secrets.obsKey
+            })
+          };
         const configured =
           op === 'start' && input.automatic === false
             ? null

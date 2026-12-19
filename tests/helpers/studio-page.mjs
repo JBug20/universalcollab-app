@@ -338,6 +338,35 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
         // Plugin and recordings drive checks (main.cjs pcChecks): tests set window.fakePcChecks.
         // Live performance (obs-perf.js): tests set window.fakePerf, a function giving the next sample.
         if (op === 'perf') return window.fakePerf ? window.fakePerf() : null;
+        // POV feed (pov-feed.js): window.fakePov is OBS's POV state.
+        if (op === 'pov-status')
+          return {
+            installed: true,
+            scenes: (window.fakeScenes || ['Main']).slice(),
+            on: false,
+            ...(window.fakePov || {})
+          };
+        if (op === 'pov-setup') {
+          const h = input.height || 720;
+          window.fakePov = {
+            on: true,
+            scene: input.scene,
+            width: Math.round((h * 16) / 9 / 2) * 2,
+            height: h,
+            fps: input.fps || 30,
+            bitrate: { 540: 1500, 720: 2500, 1080: 4500 }[h]
+          };
+          return { scene: input.scene, ...window.fakePov };
+        }
+        if (op === 'pov-off') {
+          window.fakePov = { on: false };
+          return { on: false, removed: [] };
+        }
+        if (op === 'pov-make-scene') {
+          const name = input.from + ' POV';
+          window.fakeScenes = [...(window.fakeScenes || ['Main']), name];
+          return { scene: name, left: input.leaveOut || [] };
+        }
         // Capture sources and their sizes (capture-watch.js, readiness): tests set window.fakeCaptures.
         if (op === 'captures') return window.fakeCaptures || [];
         if (op === 'pc-checks') return window.fakePcChecks || { plugins: [], drive: null };

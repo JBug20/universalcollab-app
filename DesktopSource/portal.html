@@ -522,6 +522,45 @@
                   ><button id="obsVerticalCheck" type="button">Check again</button>
                 </div>
               </div>
+              <div class="record-folder" id="obsPovBox">
+                <h3>POV feed (what collaborators see)</h3>
+                <p class="hint">
+                  Collaborators' POV boxes normally show your whole stream, with your VTuber model and alerts.
+                  A POV feed sends them a second, smaller picture of one OBS scene instead, for example your
+                  game without your model. It starts and stops with your stream. Needs Source Record in OBS
+                  and a relay updated for POV feeds.
+                </p>
+                <label>POV scene<select id="obsPovScene"></select></label>
+                <details id="obsPovMake">
+                  <summary>Make a POV scene from another scene…</summary>
+                  <label>From<select id="obsPovFrom"></select></label>
+                  <p class="hint">Tick what to leave out of the POV scene (your model, alerts, chat…):</p>
+                  <div class="pov-leave" id="obsPovLeave"></div>
+                  <button id="obsPovMakeButton" type="button">Make POV scene</button>
+                </details>
+                <label
+                  >Size<select id="obsPovSize">
+                    <option value="540">960×540 · lightest</option>
+                    <option value="720">1280×720 · recommended</option>
+                    <option value="1080">1920×1080 · sharpest, more upload</option>
+                  </select></label
+                >
+                <label
+                  >Frame rate<select id="obsPovFps">
+                    <option value="30">30 fps · recommended</option>
+                    <option value="60">60 fps</option>
+                  </select></label
+                >
+                <label class="check-row"
+                  ><input id="obsPovAuto" type="checkbox" checked /> Start my POV feed automatically when I
+                  connect to a relay</label
+                >
+                <p class="hint" id="obsPovInfo" role="status"></p>
+                <div class="record-folder-actions">
+                  <button id="obsPovOn" type="button">Set up POV feed</button
+                  ><button id="obsPovOff" type="button">Turn off</button>
+                </div>
+              </div>
               <div class="record-folder" id="verticalClips">
                 <h3>Vertical clips</h3>
                 <label class="check-row"
@@ -1111,6 +1150,7 @@
     <script src="server-health.js"></script>
     <script src="obs-perf.js"></script>
     <script src="capture-watch.js"></script>
+    <script src="pov-feed.js"></script>
     <script src="destination-health.js"></script>
     <script src="twitch-quality.js"></script>
     <script src="destination-alerts.js"></script>

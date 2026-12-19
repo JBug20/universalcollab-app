@@ -11,12 +11,18 @@
     { kbps: 2500, size: '960 × 540 at 30 fps' },
     { kbps: 1500, size: '854 × 480 at 30 fps' }
   ];
-  // { usable, kbps, size, level, text }. current: { bitrate, mode } from OBS (bitrate null when unknown).
+  // { usable, kbps, size, level, text }. current: { bitrate, mode } from OBS (bitrate null when unknown), and pov:
+  // the POV feed's kb/s when it is on (sent at the same time, so it comes out of the same upload).
   function recommend(mbps, current = {}, latencyMs = null) {
-    const usable = Math.floor((mbps * 1000 * 0.7) / 100) * 100;
+    const pov = Number(current.pov) > 0 ? Number(current.pov) : 0;
+    const usable = Math.max(0, Math.floor((mbps * 1000 * 0.7) / 100) * 100 - pov);
     const tier = TIERS.find(t => t.kbps <= usable) || null;
     const lines = [];
     let level = 'ok';
+    if (pov)
+      lines.push(
+        `Your POV feed (Settings → OBS) sends ${pov} kbps at the same time; the suggestion leaves room for it.`
+      );
     if (!tier) {
       level = 'bad';
       lines.push(
@@ -135,7 +141,8 @@
           window.obsConnected ? bridge.obs('stream-bitrate').catch(() => null) : Promise.resolve(null)
         ]);
         if (!up?.ok) throw Error(up?.error || 'The test did not finish.');
-        const r = recommend(up.data.mbps, obs || {}, ms);
+        const pov = window.obsConnected ? await bridge.obs('pov-status').catch(() => null) : null;
+        const r = recommend(up.data.mbps, { ...(obs || {}), pov: pov?.on ? pov.bitrate : 0 }, ms);
         last = { ...r, obs };
         result.className = 'connection-result ' + r.level;
         result.replaceChildren(
