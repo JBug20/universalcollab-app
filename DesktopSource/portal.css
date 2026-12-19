@@ -2666,3 +2666,15 @@ dialog.stream-report {
   background: #2f8f4e;
   border-radius: 4px;
 }
+/* Settings → Relay: the relay list is as wide as the row allows, so saved relay names are readable. */
+.server-row > label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 240px;
+  min-width: 240px;
+}
+.server-row > label > #serverSelect {
+  width: 100%;
+  min-width: 0;
+}
