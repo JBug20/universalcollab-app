@@ -427,6 +427,7 @@ function serverMenu() {
   $('serverConnect').disabled = busy || !selected() || vaultFailed;
   $('serverConnect').textContent = connected ? 'Disconnect' : uncertain ? 'Retry connection' : 'Connect';
   $('renameServer').disabled = busy || !selected() || vaultFailed;
+  $('changeAddress').disabled = busy || !selected() || vaultFailed;
   $('removeServer').disabled = busy || active || uncertain || !selected() || vaultFailed;
 }
 function offline() {
@@ -580,6 +581,44 @@ $('removeServer').onclick = async () => {
 $('renameServer').onclick = () => {
   $('renameValue').value = selected().nickname;
   $('renameForm').hidden = false;
+};
+// Change address: the same relay account (login kept) at a new address, e.g. after the host changed its IP.
+function relayAddress(value) {
+  let text = String(value || '').trim();
+  if (!/^[a-z]+:\/\//i.test(text)) text = 'http://' + text;
+  const u = new URL(text);
+  if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password) throw Error('bad');
+  return u.origin;
+}
+$('changeAddress').onclick = () => {
+  $('addressValue').value = selected().address;
+  $('addressForm').hidden = false;
+  $('addressValue').focus();
+};
+$('cancelAddress').onclick = () => {
+  $('addressForm').hidden = true;
+};
+$('addressForm').onsubmit = async e => {
+  e.preventDefault();
+  if (busy) return;
+  let address;
+  try {
+    address = relayAddress($('addressValue').value);
+  } catch {
+    note('Enter the relay address, for example http://66.59.211.162:25567');
+    return;
+  }
+  try {
+    await persistServers({
+      ...vault,
+      servers: vault.servers.map(s => (s.key === vault.selectedKey ? { ...s, address } : s))
+    });
+    $('addressForm').hidden = true;
+    serverMenu();
+    note('Relay address saved: ' + address + '. Choose Connect (or Retry connection).');
+  } catch {
+    note('Could not save the address.');
+  }
 };
 $('cancelRename').onclick = () => {
   $('renameForm').hidden = true;

@@ -49,7 +49,9 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
           }
         ]
       }),
-      saveServers: async () => {},
+      saveServers: async v => {
+        window.savedServers = structuredClone(v);
+      },
       loadLocalProfile: async () => ({ displayName: 'Bug' }),
       saveLocalProfile: async () => {},
       copy: async () => {},

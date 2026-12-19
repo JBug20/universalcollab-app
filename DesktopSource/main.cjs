@@ -844,7 +844,20 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('servers-save', (e, v) => {
     guard(e);
-    return servers.save(v);
+    let before = null;
+    try {
+      before = servers.load();
+    } catch {}
+    const saved = servers.save(v);
+    // Settings → Relay → Change address: the relay keeps this PC's owner key at its new address.
+    try {
+      for (const s of v?.servers || []) {
+        const old = before?.servers.find(o => o.key === s.key && o.id === s.id);
+        const origin = new URL(s.address).origin;
+        if (old && old.address !== origin) ownerKeys?.copy(old.address, origin, s.id);
+      }
+    } catch {}
+    return saved;
   });
   ipcMain.handle('relay-copy', (e, text) => {
     guard(e);

@@ -59,6 +59,11 @@ You need:
 - [ ] With a small window (e.g. 1366×768) Stream controls scrolls to show Destination health; every panel scrolls when it is too small, with its title bar staying at the top.
 - [ ] The dividers between panels and columns show a short line and light up under the mouse.
 
+## 2e. Relay moved to a new address
+
+- [ ] Settings → Relay: the Relay server list shows each saved relay's full name.
+- [ ] Change address → enter the new address (e.g. 66.59.211.162:25567, http:// optional) → Save address → Connect: it connects with the same login; Relay Admin still knows this PC as the owner.
+
 ## 2d. POV feed (needs relay 1.2.0-preview.2)
 
 - [ ] Install relay 1.2.0-preview.2 on the server (UniversalCollab-ServerUpdate-1.2.0-preview.2.zip, see its UPDATE notes). Tools → Relay Admin shows the new version; Kick still stays connected and the status bar still shows My storage.

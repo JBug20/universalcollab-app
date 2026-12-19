@@ -43,6 +43,15 @@ class OwnerKeys {
   get(origin, userId) {
     return this.read()[this.slot(origin, userId)] || null;
   }
+  // A relay that moved to a new address keeps this PC's owner key (the old entry stays too).
+  copy(fromOrigin, toOrigin, userId) {
+    const all = this.read(),
+      from = all[this.slot(fromOrigin, userId)];
+    if (!from || all[this.slot(toOrigin, userId)]) return false;
+    all[this.slot(toOrigin, userId)] = from;
+    this.write(all);
+    return true;
+  }
   // Creates (or reuses) the key for this relay account; saved before the claim is sent.
   ensure(origin, userId) {
     const all = this.read(),

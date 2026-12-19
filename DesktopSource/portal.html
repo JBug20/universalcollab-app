@@ -356,12 +356,27 @@
                     <option value="__add__">＋ Add server…</option>
                   </select></label
                 ><button id="serverConnect">Connect</button><button id="renameServer">Rename</button
+                ><button id="changeAddress" type="button">Change address</button
                 ><button id="removeServer">Remove</button><button id="editLocal">Edit local profile</button>
               </div>
               <p class="hint" id="serverStatus">Offline — arrange your panels whenever you like.</p>
               <form hidden="" id="localEditForm">
                 <label>Local display name<input id="localEditName" maxlength="48" required="" /></label
                 ><button>Save profile</button><button id="cancelLocalEdit" type="button">Cancel</button>
+              </form>
+              <form hidden="" id="addressForm">
+                <label
+                  >New relay address<input
+                    id="addressValue"
+                    maxlength="200"
+                    placeholder="http://66.59.211.162:25567"
+                    required=""
+                /></label>
+                <p class="hint">
+                  For a relay that moved (for example a new IP from your host). Your login and settings for
+                  this relay are kept. Use the address the relay page opens on in your browser.
+                </p>
+                <button>Save address</button><button id="cancelAddress" type="button">Cancel</button>
               </form>
               <form hidden="" id="renameForm">
                 <label>Server nickname<input id="renameValue" maxlength="48" required="" /></label
@@ -1130,6 +1145,7 @@
     </dialog>
     <script src="startup-guard.js"></script>
     <script src="tool-windows.js"></script>
+    <script src="app-version.js"></script>
     <script src="portal.js"></script>
     <script src="layout-geometry.js"></script>
     <script src="stream-canvas.js"></script>
