@@ -29,6 +29,12 @@ try {
   assert.equal(await page.locator('#studioStage .studio-preview-pane #layoutPreview').count(), 1);
   assert.equal(await page.locator('#studioStage #programView').count(), 1);
   assert.equal(await page.locator('#studioTransition').count(), 1);
+  // No Virtual Camera and no relay video: Program shows snapshots of OBS's program scene, not black.
+  await page.waitForFunction(() => {
+    const img = document.querySelector('#programView .studio-program-shot');
+    return img && !img.hidden && img.src.startsWith('data:image/jpeg');
+  });
+  assert(await page.evaluate(() => calls.some(c => c.obs === 'preview' && !c.input?.scene)));
   assert(await page.evaluate(() => document.body.classList.contains('studio-mode')));
   await page.waitForFunction(() => calls.some(c => c.obs === 'studio-mode' && c.input.enabled === true));
   assert.equal(await page.evaluate(() => localStorage.getItem('uc-studio-mode')), 'true');

@@ -41,9 +41,13 @@
   programVideo.disablePictureInPicture = true;
   programVideo.hidden = true;
   programVideo.setAttribute('aria-label', 'OBS program output');
+  // Without the Virtual Camera or the relay video: snapshots of OBS's program scene, so Program is never just black.
+  const programShot = make('img', null, 'studio-program-video studio-program-shot');
+  programShot.hidden = true;
+  programShot.alt = '';
   const boxes = make('div', null, 'studio-program-boxes');
   const programNote = make('p', '', 'studio-program-note');
-  program.append(programVideo, boxes, programNote);
+  program.append(programVideo, programShot, boxes, programNote);
   previewPane.append(previewLabel);
   programPane.append(programLabel, program);
   const transitionButton = make('button', 'Transition', 'primary studio-transition-button');
@@ -164,6 +168,7 @@
   function paintProgram() {
     relayVideo = !!document.querySelector('#programView #relayCanvasVideo:not([hidden])');
     programVideo.hidden = relayVideo || !obsStream;
+    if (relayVideo || obsStream || !window.obsConnected) programShot.hidden = true;
     program.classList.toggle('relay-video', relayVideo);
     boxes.hidden = relayVideo;
     programNote.textContent = relayVideo
@@ -288,6 +293,26 @@
   window.addEventListener('scene-change', paint);
   window.addEventListener('studio-program', paint);
   setInterval(() => enabled && paint(), 1000);
+  // Program snapshots: about once a second (every 3 s while live, to spare OBS).
+  let shotBusy = false,
+    shotAt = 0;
+  setInterval(async () => {
+    if (!enabled || relayVideo || obsStream || !window.obsConnected || shotBusy || document.hidden) return;
+    if (Date.now() - shotAt < (view?.status?.broadcast || window.obsStreaming ? 3000 : 1000)) return;
+    shotBusy = true;
+    shotAt = Date.now();
+    try {
+      const r = await obs('preview', { width: Math.min(1280, Math.max(320, program.clientWidth || 640)) });
+      if (r?.image && enabled && !relayVideo && !obsStream) {
+        programShot.src = r.image;
+        programShot.hidden = false;
+      }
+    } catch {
+      programShot.hidden = true;
+    } finally {
+      shotBusy = false;
+    }
+  }, 250);
   new ResizeObserver(() => {
     arrange();
     if (enabled) window.fitStreamCanvas?.();
