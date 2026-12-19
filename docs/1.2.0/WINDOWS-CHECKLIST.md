@@ -34,6 +34,15 @@ You need:
 - [ ] **OBS window** (Settings → OBS, included OBS): Open OBS window shows it; Hide OBS window puts it back in the tray. Afterwards OBS's own tray icon → Show / Hide and its minimise button still work, in any order. The window always opens on a screen (also after a monitor was unplugged). Right after OBS starts in the tray (window never shown yet), the first Open OBS window shows it and it stays open, in front of UniversalCollab. After restarting UniversalCollab while OBS kept running, Open OBS window still works. If it fails, the message ends with a reason in brackets: note it. **Tools → Show OBS window** shows OBS too, for the included OBS and for your own OBS, also when OBS thinks its window is open but it is off every screen (it is moved to the middle of the main screen). **Reset OBS window position** (Settings → OBS, included OBS) restarts OBS and opens its window in the middle of the main screen. Your own OBS, started by UniversalCollab, no longer opens off-screen after a monitor was unplugged. With a second display that is switched off (or a dummy plug / virtual display) and OBS last open on it, Tools → Show OBS window brings OBS to the screen UniversalCollab is on; the message ends with a report in brackets (was=… now=… screen=…). Hide OBS window never leaves the tray saying Hide while nothing is on screen.
 - [ ] **Closing always works:** make a vertical clip and close UniversalCollab while it is being made: the app closes completely (nothing left in Task Manager → Details for StreamRelay.exe after about 20 seconds), and opening it again works. Also try closing it while OBS is not responding: it still closes within about 20 seconds.
 
+## 2b. Tool windows (UI rework)
+
+- [ ] Open Tools → Live captions and Tools → Stream labels: both open as windows, and the rest of the app still works while they are open (click a scene, type in chat).
+- [ ] Drag a window by its title bar; resize it from any edge or the bottom-right corner; long windows scroll while the title bar with × stays at the top.
+- [ ] Close it (× or Escape) and open it again: same place and size. Double-click the title bar: back to the middle at its normal size.
+- [ ] Click a window behind another: it comes to the front.
+- [ ] Pin → Pin right: the window becomes a panel in the right column, with a divider to resize it against the panel above. Close it and open it again from Tools: it opens in the same place in the layout. Float: it is a window again where it was before.
+- [ ] Make the UniversalCollab window small: open windows stay reachable on screen.
+
 ## 3. Streaming
 
 - [ ] New stream with two or more destinations → Create & prepare → Start Stream: every destination goes green in Destination health.

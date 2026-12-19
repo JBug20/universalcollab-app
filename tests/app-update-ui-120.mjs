@@ -43,7 +43,7 @@ try {
   page.once('dialog', d => d.accept());
   await win.getByRole('button', { name: 'Restart to update' }).click();
   await page.waitForFunction(() => calls.some(c => c.appUpdate === 'restart'));
-  await win.getByRole('button', { name: 'Close' }).click();
+  await win.getByRole('button', { name: 'Close', exact: true }).click();
   // The notice sits in the menu bar beside the settings gear and opens the window.
   const [n, gear] = await Promise.all([notice.boundingBox(), page.locator('#settingsGear').boundingBox()]);
   assert.ok(
@@ -75,7 +75,7 @@ try {
       ]
     };
   });
-  await win.getByRole('button', { name: 'Close' }).click();
+  await win.getByRole('button', { name: 'Close', exact: true }).click();
   await page.evaluate(() => window.openAppUpdates());
   const rows = win.locator('.settings-backups li');
   await page.waitForFunction(

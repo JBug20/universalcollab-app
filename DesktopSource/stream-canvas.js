@@ -287,6 +287,7 @@
     row.className = 'buttons';
     row.append(apply, relay, later);
     choice.append(h, p, row, note2);
+    choice.dataset.modal = 'true'; // a decision to make first (tool-windows.js)
     if (!choice.isConnected) document.body.append(choice);
     try {
       choice.showModal();

@@ -163,7 +163,7 @@ try {
     () => !/Checking/.test(document.querySelector('.readiness-summary').textContent)
   );
   assert.match(await win.textContent(), /Not ready: .*Not connected to a relay/);
-  await win.getByRole('button', { name: 'Close' }).click();
+  await win.getByRole('button', { name: 'Close', exact: true }).click();
   // Connected with a prepared stream: ready, and it read OBS and the relay health without changing anything.
   await page.evaluate(() => document.getElementById('serverConnect').click());
   await page.waitForFunction(() => connected && view?.me);

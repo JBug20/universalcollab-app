@@ -1772,3 +1772,192 @@ body.onboarding #manageOBS {
   border-top: 1px solid #343847;
   font-size: 12px;
 }
+/* Tool windows (tool-windows.js): floating, movable, resizable from every edge, contents scroll under the title bar;
+   or pinned into a layout column as a panel. */
+dialog.uc-window[open] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  resize: none;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 24px);
+  min-width: 300px;
+  min-height: 120px;
+  box-shadow: 0 15px 55px #0009;
+  z-index: 200;
+}
+dialog.uc-window[open] > .uc-window-bar {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 8px 6px 14px;
+  background: #493061;
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+dialog.uc-window[open] > .uc-window-bar > strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+dialog.uc-window .uc-window-tools {
+  display: flex;
+  gap: 4px;
+}
+dialog.uc-window .uc-window-bar .uc-window-button {
+  min-height: 26px;
+  padding: 0 9px;
+  font-size: 12px;
+  background: #ffffff14;
+  border: 1px solid #ffffff26;
+  border-radius: 6px;
+  cursor: pointer;
+}
+dialog.uc-window .uc-window-bar > button:last-child {
+  font-size: 20px;
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  padding: 0 8px;
+}
+dialog.uc-window .uc-window-bar .uc-window-button:hover,
+dialog.uc-window .uc-window-bar > button:last-child:hover {
+  background: #ffffff2e;
+}
+dialog.uc-window .uc-float {
+  display: none;
+}
+dialog.uc-window.uc-pinned .uc-float {
+  display: inline-block;
+}
+dialog.uc-window.uc-pinned .uc-pin {
+  display: none;
+}
+dialog.uc-window[open] > .uc-window-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 22px 22px;
+  overscroll-behavior: contain;
+}
+dialog.uc-window .uc-window-heading {
+  display: none;
+}
+dialog.uc-window.uc-moving {
+  opacity: 0.92;
+  user-select: none;
+}
+dialog.uc-window > .uc-edge {
+  position: absolute;
+  z-index: 30;
+}
+.uc-edge-n,
+.uc-edge-s {
+  left: 10px;
+  right: 10px;
+  height: 7px;
+  cursor: ns-resize;
+}
+.uc-edge-n {
+  top: -2px;
+}
+.uc-edge-s {
+  bottom: -2px;
+}
+.uc-edge-e,
+.uc-edge-w {
+  top: 10px;
+  bottom: 10px;
+  width: 7px;
+  cursor: ew-resize;
+}
+.uc-edge-e {
+  right: -2px;
+}
+.uc-edge-w {
+  left: -2px;
+}
+.uc-edge-ne,
+.uc-edge-nw,
+.uc-edge-se,
+.uc-edge-sw {
+  width: 14px;
+  height: 14px;
+}
+.uc-edge-ne {
+  top: -2px;
+  right: -2px;
+  cursor: nesw-resize;
+}
+.uc-edge-sw {
+  bottom: -2px;
+  left: -2px;
+  cursor: nesw-resize;
+}
+.uc-edge-nw {
+  top: -2px;
+  left: -2px;
+  cursor: nwse-resize;
+}
+.uc-edge-se {
+  bottom: -2px;
+  right: -2px;
+  cursor: nwse-resize;
+  background: linear-gradient(
+    135deg,
+    transparent 55%,
+    #ffffff40 55% 62%,
+    transparent 62% 72%,
+    #ffffff40 72% 79%,
+    transparent 79%
+  );
+}
+/* Pinned into a layout column: a panel like the others. */
+#studioDocks dialog.uc-window.uc-pinned[open] {
+  position: relative;
+  inset: auto;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  min-width: 0;
+  min-height: 120px;
+  box-shadow: none;
+  border-radius: 8px;
+  z-index: auto;
+}
+#studioDocks dialog.uc-window.uc-pinned[open] > .uc-window-bar {
+  cursor: default;
+  background: var(--panel-color, #514366);
+}
+#studioDocks dialog.uc-window.uc-pinned > .uc-edge {
+  display: none;
+}
+#studioDocks dialog.uc-window.uc-pinned[open] > .uc-window-body {
+  padding: 10px 12px 12px;
+}
+.uc-pin-menu {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: #20232d;
+  border: 1px solid #615578;
+  border-radius: 8px;
+  box-shadow: 0 10px 30px #0009;
+}
+.uc-pin-menu button {
+  text-align: left;
+  min-width: 150px;
+}

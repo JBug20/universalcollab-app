@@ -47,6 +47,7 @@
   // Details window (opened from the bar).
   const details = make('dialog', null, 'status-details');
   details.id = 'statusDetails';
+  details.dataset.popup = 'true'; // its own place above the status bar (tool-windows.js)
   const head = make('div', null, 'window-title');
   const close = make('button', '×');
   close.type = 'button';

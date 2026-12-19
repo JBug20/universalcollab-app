@@ -801,7 +801,7 @@
           Platform accounts are available in the desktop app. Your relay server never receives these logins.
         </p>
         <p aria-live="polite" id="platformNotice" role="status"></p>
-        <dialog id="moderationConfirm">
+        <dialog data-modal="true" id="moderationConfirm">
           <p id="moderationText"></p>
           <button id="moderationDo">Confirm</button><button id="moderationCancel">Cancel</button>
         </dialog>
@@ -1090,6 +1090,7 @@
       </form>
     </dialog>
     <script src="startup-guard.js"></script>
+    <script src="tool-windows.js"></script>
     <script src="portal.js"></script>
     <script src="layout-geometry.js"></script>
     <script src="stream-canvas.js"></script>

@@ -97,7 +97,7 @@ try {
   await page.waitForFunction(m => window.hotkeyState.muteSource === m, mic);
   // In use by another program: shown.
   await page.evaluate(() => (window.hotkeyState.failed = ['afk']));
-  await win.getByRole('button', { name: 'Close' }).click();
+  await win.getByRole('button', { name: 'Close', exact: true }).click();
   await page.evaluate(() => window.openKeyboardShortcuts());
   await page.waitForFunction(() =>
     /In use by another program: AFK/.test(document.getElementById('keyboardShortcutsWindow').textContent)
