@@ -184,6 +184,7 @@ You need:
 - [ ] Ctrl+Alt+L (Tools → Keyboard shortcuts on) and the phone remote's Captions action switch captions on and off.
 - [ ] Balanced / Accurate: OBS downloads the model the first time (OBS shows the download), then captions work.
 - [ ] Save a transcript: after a recording, an .srt named like the recording is in the recordings folder.
+- [ ] **Transcript with the recording scene**: Save a transcript ticked, Set up captions in OBS, captions on. Record with the recording scene only (Settings → OBS → Recording scene, "the scene only"), talk for a minute, stop. Next to "… Recording scene.mkv" is "… Recording scene.srt" with the same name; opening the video in VLC or MPC shows the captions in time with your voice. Recording with nothing said leaves no .srt.
 - [ ] **Reset (catch up)**: with Accurate, talk for a few minutes until the captions lag behind; Reset (catch up) clears the old words and the captions follow your voice again. Reset automatically (every 5 minutes) does the same by itself while captions are on. The "Reset live captions" keyboard shortcut (Tools → Keyboard shortcuts) works too.
 - [ ] OBS → Stats with captions on (Fast): no "Encoding overloaded" and no rising missed/skipped frames.
 - [ ] **No duplicate caption box**: with captions set up, restart OBS. The "LocalVocal Subtitles" source LocalVocal makes for itself is hidden (eye off) in every scene once UniversalCollab connects, so only "UniversalCollab captions" shows on stream. It is not deleted.

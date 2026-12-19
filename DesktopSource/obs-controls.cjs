@@ -1,5 +1,6 @@
 'use strict';
 const sources = require('./obs-sources.cjs');
+const fs = require('node:fs');
 const name = v => {
   if (typeof v !== 'string' || !v.trim() || v.length > 512) throw Error('Choose a valid OBS name.');
   return v;
@@ -401,6 +402,25 @@ class OBSControls {
     });
     this.sceneRec = { scene, since: Date.now() };
     this.marker.set({ scene, since: this.sceneRec.since });
+    await this.transcriptStart(directory, this.sceneRec.since).catch(() => {});
+  }
+  // Captions transcript for the recording scene (caption-transcript.cjs): LocalVocal writes one only for OBS's own
+  // recording. Only with "Save a transcript" ticked, and when the recordings folder is on this PC.
+  async transcriptStart(directory, since) {
+    if (this.transcript || !directory || !fs.existsSync(directory)) return;
+    this.captions ||= new (require('./captions.cjs').Captions)((t, d) => this.call(t, d));
+    if (!(await this.captions.transcriptWanted())) return;
+    const { Transcript } = require('./caption-transcript.cjs');
+    this.transcript = new Transcript({
+      read: () => this.captions.currentText(),
+      dir: directory,
+      since
+    }).start();
+  }
+  async transcriptStop() {
+    const t = this.transcript;
+    this.transcript = null;
+    return t ? t.stop().catch(() => ({ file: '', cues: 0 })) : null;
   }
   // Stopping also switches the filter off: Source Record keeps its record mode in OBS's saved scenes, and a filter
   // left on "Always" (OBS closed or crashed while recording) starts recording by itself the next time OBS opens. A
@@ -418,7 +438,10 @@ class OBSControls {
       filterName: SCENE_FILTER,
       filterEnabled: false
     });
-    if (this.sceneRec?.scene === scene) this.sceneRec = null;
+    if (this.sceneRec?.scene === scene) {
+      this.sceneRec = null;
+      await this.transcriptStop();
+    }
     if (this.marker.get()?.scene === scene) this.marker.set(null);
   }
   // When OBS connects: a recording-scene recording UniversalCollab did not start (OBS started it by itself from a
@@ -436,6 +459,11 @@ class OBSControls {
       if (mark?.scene === sceneName && !adopted) {
         adopted = sceneName;
         this.sceneRec = { scene: sceneName, since: Number(mark.since) || Date.now() };
+        // Its transcript carries on, timed from when the recording started.
+        if (this.available.has('GetRecordDirectory'))
+          await this.call('GetRecordDirectory')
+            .then(r => this.transcriptStart(r.recordDirectory, this.sceneRec.since))
+            .catch(() => {});
       } else {
         await this.sceneStop(sceneName);
         stopped.push(sceneName);

@@ -453,6 +453,17 @@ class Captions {
         );
     return { on: !!on, mic };
   }
+  // For the recording scene's transcript (caption-transcript.cjs): is "Save a transcript" ticked (the filter writes
+  // a transcript file), and the caption text on screen now.
+  async transcriptWanted() {
+    const mic = this.where || (await this.info()).mic;
+    const f = mic && (await this.filterOn(mic));
+    return f?.filterSettings?.file_output_enable === true;
+  }
+  async currentText() {
+    const r = await this.call('GetInputSettings', { inputName: TEXT });
+    return typeof r?.inputSettings?.text === 'string' ? r.inputSettings.text : '';
+  }
   // LocalVocal makes its own Text source "LocalVocal Subtitles" whenever one of its filters loads and that source is
   // missing, and puts it in the current scene: a second caption box next to "UniversalCollab captions". When the
   // captions filter writes into UniversalCollab's text, that source is hidden in every scene. It is not deleted:
