@@ -1,7 +1,7 @@
 // Clips library (1.2.0), window side: Tools → Clips library lists clips by day with their vertical copies, searches,
 // plays, makes a vertical copy, renames in place and deletes after asking.
 import assert from 'node:assert/strict';
-import { openStudio } from './helpers/studio-page.mjs';
+import { openStudio, openFromTools } from './helpers/studio-page.mjs';
 
 const { browser, page, errors } = await openStudio();
 try {
@@ -36,7 +36,7 @@ try {
     );
     menu.open = true;
   });
-  await page.locator('.app-menu[open] .menu-popup').getByText('Clips library').click();
+  await openFromTools(page, 'Clips library');
   const win = page.locator('#clipsLibraryWindow');
   await win.waitFor({ state: 'visible' });
   await page.waitForFunction(() => /3 clips · recordings folder: D:\\Rec/.test(clipsStatus.textContent));

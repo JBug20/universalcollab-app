@@ -110,6 +110,9 @@
     ],
     View: [
       ['Studio mode (Preview / Program)', () => window.studioMode?.toggle()],
+      ['OBS scene in the main preview', () => window.obsLayoutView?.set('obs')],
+      ['Relay layout in the main preview', () => window.obsLayoutView?.set('relay')],
+      ['Show OBS window', () => window.showOBSWindow?.()],
       ['Preview settings', settings('preview')],
       [
         'Fullscreen',
@@ -120,35 +123,20 @@
       ]
     ],
     Panels: [],
+    // Tools: four windows, each listing its tools down the side (tool-windows.js). Connections, OBS, the relay and
+    // the recordings folder are in Settings; the OBS scene editor is the main preview's OBS scene view.
     Tools: [
-      ['Collaboration centre', () => window.openAssistCollaboration?.()],
-      ['Stream Deck', () => window.openStreamDeckSettings?.()],
-      ['Keyboard shortcuts', () => window.openKeyboardShortcuts?.()],
-      ['Check stream readiness', () => window.openReadiness?.()],
-      ['Connection test', () => window.openConnectionTest?.()],
-      ['Gaming PC helper (Steam overlay)', () => window.openGamePc?.()],
-      ['End credits & alerts', () => window.openEndCredits?.()],
-      ['Countdown & BRB', () => window.openCountdown?.()],
-      ['Chat overlay', () => window.openChatOverlay?.()],
-      ['Clips library', () => window.openClipsLibrary?.()],
-      ['Stream labels', () => window.openStreamLabels?.()],
-      ['Automatic markers', () => window.openAutoMarkers?.()],
-      ['Live captions', () => window.openLiveCaptions?.()],
-      ['Go-live announcements', () => window.openAnnouncements?.()],
-      ['Stream reports', () => window.openStreamReports?.()],
-      ['Edit OBS scene on screen', () => window.openObsSceneEditor?.()],
-      ['Show OBS window', () => window.showOBSWindow?.()],
-      ['OBS Connection', settings('obs')],
       [
-        'Recordings folder',
-        () => {
-          settings('obs')();
-          window.openRecordingsFolderSettings?.();
-        }
+        'On screen: captions, labels, credits, countdown, chat',
+        () => window.toolWindows.openHub('hubOnScreen')
       ],
-      ['Platform connections', settings('connections')],
-      ['Relay connection', settings('relay')],
-      ['Fallback & output', settings('output')],
+      [
+        'Going live: readiness, connection test, announcements, reports',
+        () => window.toolWindows.openHub('hubGoingLive')
+      ],
+      ['Recording & clips: clips library, markers', () => window.toolWindows.openHub('hubRecording')],
+      ['Controls: Stream Deck, phone, shortcuts, gaming PC', () => window.toolWindows.openHub('hubControls')],
+      ['Find a tool or setting…  Ctrl+K', () => window.openToolSearch?.()],
       [
         'Relay Admin',
         () => {
@@ -158,11 +146,128 @@
       ]
     ],
     Help: [
+      ['Find a tool or setting…  Ctrl+K', () => window.openToolSearch?.()],
       ['Quick guide', () => open('quickHelp')],
       ['Check for updates', () => window.openAppUpdates?.()],
       ['About UniversalCollab', () => open('aboutApp')]
     ]
   };
+  window.openRecordingsFolder = () => {
+    settings('obs')();
+    window.openRecordingsFolderSettings?.();
+  };
+
+  // ---- Find a tool or setting (Ctrl+K): type a few letters, Enter opens it ----
+  {
+    const entries = () => {
+      const list = [];
+      for (const [hub, h] of Object.entries(window.toolWindows?.hubs || {}))
+        for (const [, label, opener] of h.tools)
+          list.push({ label, where: 'Tools → ' + h.title, run: () => window[opener]?.() });
+      for (const [menu, rows] of Object.entries(menus))
+        for (const [label, fn] of rows)
+          if (!/^Find a tool/.test(label) && menu !== 'Tools') list.push({ label, where: menu, run: fn });
+      for (const [key, label] of [
+        ['general', 'General settings (name)'],
+        ['connections', 'Platform connections (Twitch, YouTube, Kick)'],
+        ['relay', 'Relay connection'],
+        ['obs', 'OBS connection, recording scene, vertical'],
+        ['preview', 'Preview settings'],
+        ['appearance', 'Appearance (theme)'],
+        ['advanced', 'Advanced, backup / restore'],
+        ['output', 'Fallback & output']
+      ])
+        list.push({ label, where: 'Settings', run: settings(key) });
+      list.push({
+        label: 'Collaboration centre (Collab button)',
+        where: 'Collab',
+        run: () => $('collabButton')?.click()
+      });
+      list.push({ label: 'Relay Admin', where: 'Tools', run: menus.Tools.at(-1)[1] });
+      return list;
+    };
+    const box = make('dialog');
+    box.id = 'toolSearch';
+    box.className = 'tool-search';
+    box.dataset.popup = 'true';
+    box.setAttribute('aria-label', 'Find a tool or setting');
+    const input = make('input');
+    input.type = 'search';
+    input.placeholder = 'Find a tool or setting… (e.g. captions, labels, OBS)';
+    input.setAttribute('aria-label', 'Find a tool or setting');
+    const results = make('div');
+    results.className = 'tool-search-results';
+    results.setAttribute('role', 'listbox');
+    box.append(input, results);
+    document.body.append(box);
+    let shown = [],
+      at = 0;
+    const words = t => t.toLowerCase().replace(/[^a-z0-9 ]/g, ' ');
+    function paint() {
+      const q = words(input.value).split(/\s+/).filter(Boolean);
+      shown = entries()
+        .filter(e => q.every(w => words(e.label + ' ' + e.where).includes(w)))
+        .slice(0, 12);
+      at = Math.min(at, Math.max(0, shown.length - 1));
+      results.replaceChildren(
+        ...(shown.length
+          ? shown.map((e, i) => {
+              const b = make('button');
+              b.type = 'button';
+              b.setAttribute('role', 'option');
+              b.setAttribute('aria-selected', String(i === at));
+              b.append(make('span', e.label), make('small', e.where));
+              b.onclick = () => go(e);
+              return b;
+            })
+          : [make('p', 'Nothing found.')])
+      );
+    }
+    function go(e) {
+      box.close();
+      try {
+        e.run();
+      } catch (err) {
+        note(err.message);
+      }
+    }
+    input.oninput = () => {
+      at = 0;
+      paint();
+    };
+    input.onkeydown = e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        at = (at + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % Math.max(1, shown.length);
+        paint();
+      } else if (e.key === 'Enter' && shown[at]) {
+        e.preventDefault();
+        go(shown[at]);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        box.close();
+      }
+    };
+    box.addEventListener('focusout', e => {
+      if (!box.contains(e.relatedTarget))
+        setTimeout(() => box.open && !box.contains(document.activeElement) && box.close());
+    });
+    window.openToolSearch = () => {
+      input.value = '';
+      at = 0;
+      paint();
+      if (!box.open) box.show();
+      box.style.zIndex = '100000';
+      input.focus();
+    };
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        window.openToolSearch();
+      }
+    });
+  }
+
   for (const [name, rows] of Object.entries(menus)) {
     const d = make('details');
     d.className = 'app-menu';
@@ -180,6 +285,14 @@
         }
       });
       b.setAttribute('role', 'menuitem');
+      // "Name: what is in it" shows the name with the contents in small type underneath.
+      const split = label.indexOf(': ');
+      if (split > 0) {
+        b.textContent = '';
+        b.classList.add('menu-group');
+        b.setAttribute('aria-label', label);
+        b.append(make('strong', label.slice(0, split)), make('small', label.slice(split + 2)));
+      }
       list.append(b);
     }
     d.append(summary, list);

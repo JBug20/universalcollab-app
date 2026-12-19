@@ -174,7 +174,14 @@
       d.style.left = s.x + 'px';
       d.style.top = s.y + 'px';
       clamp(d);
-    } else center(d);
+    } else {
+      if (d.classList.contains('uc-hub-window')) {
+        d.style.width = Math.min(1040, innerWidth - 40) + 'px';
+        d.style.height = Math.min(800, innerHeight - 60) + 'px';
+        d.style.maxHeight = 'none';
+      }
+      center(d);
+    }
   }
   function remember(d) {
     const k = keyOf(d);
@@ -300,6 +307,7 @@
   function pin(d, column) {
     const col = document.getElementById(column);
     if (!col) return false;
+    if (d.classList.contains('uc-in-hub')) return false;
     manage(d);
     const k = keyOf(d);
     if (!k) return false;
@@ -331,10 +339,155 @@
     front(d);
   }
 
+  // ---- Tool groups ----
+  // The Tools menu has four windows, each with a list of its tools down the side: picking one shows that tool in the
+  // window (one at a time). The tools are the same windows as before, shown inside the group's window; one that was
+  // pinned into the layout on its own stays pinned.
+  const HUBS = {
+    hubOnScreen: {
+      title: 'On screen',
+      tools: [
+        ['liveCaptionsWindow', 'Live captions', 'openLiveCaptions'],
+        ['streamLabelsWindow', 'Stream labels', 'openStreamLabels'],
+        ['endCreditsWindow', 'End credits & alerts', 'openEndCredits'],
+        ['countdownWindow', 'Countdown & BRB', 'openCountdown'],
+        ['chatOverlayWindow', 'Chat overlay', 'openChatOverlay']
+      ]
+    },
+    hubGoingLive: {
+      title: 'Going live',
+      tools: [
+        ['readinessWindow', 'Check stream readiness', 'openReadiness'],
+        ['connectionTestWindow', 'Connection test', 'openConnectionTest'],
+        ['announceWindow', 'Go-live announcements', 'openAnnouncements'],
+        ['streamReportWindow', 'Stream reports', 'openStreamReports']
+      ]
+    },
+    hubRecording: {
+      title: 'Recording & clips',
+      tools: [
+        ['clipsLibraryWindow', 'Clips library', 'openClipsLibrary'],
+        ['autoMarkersWindow', 'Automatic markers', 'openAutoMarkers'],
+        ['', 'Recordings folder (Settings)', 'openRecordingsFolder']
+      ]
+    },
+    hubControls: {
+      title: 'Controls',
+      tools: [
+        ['streamDeckWindow', 'Stream Deck & phone remote', 'openStreamDeckSettings'],
+        ['keyboardShortcutsWindow', 'Keyboard shortcuts', 'openKeyboardShortcuts'],
+        ['gamePcWindow', 'Gaming PC helper', 'openGamePc']
+      ]
+    }
+  };
+  const HUB_OF = {};
+  for (const [hub, h] of Object.entries(HUBS)) for (const [id] of h.tools) if (id) HUB_OF[id] = hub;
+  let switching = false;
+  function hubWindow(key) {
+    let hub = document.getElementById(key);
+    if (hub) return hub;
+    const h = HUBS[key];
+    hub = make('dialog', 'uc-hub-window');
+    hub.id = key;
+    const heading = make('h2', '', h.title);
+    const nav = make('nav', 'uc-hub-nav');
+    nav.setAttribute('aria-label', h.title + ' tools');
+    for (const [id, label, opener] of h.tools) {
+      const b = make('button', 'uc-hub-item', label);
+      b.type = 'button';
+      b.dataset.tool = id;
+      b.onclick = () => {
+        const fn = window[opener];
+        if (typeof fn === 'function') fn();
+        else if (typeof note === 'function') note(label + ' is not available yet. Try again in a moment.');
+      };
+      nav.append(b);
+    }
+    const content = make('div', 'uc-hub-content');
+    const empty = make('p', 'hint uc-hub-empty', 'Choose a tool on the left.');
+    content.append(empty);
+    const grid = make('div', 'uc-hub');
+    grid.append(nav, content);
+    hub.append(heading, grid);
+    document.body.append(hub);
+    manage(hub);
+    // Closing the window closes its tool at once, so opening the tool again straight away opens both.
+    hub.close = function (...args) {
+      const tool = content.querySelector(':scope > dialog');
+      if (tool?.open) tool.close();
+      return HTMLDialogElement.prototype.close.apply(this, args);
+    };
+    hub.addEventListener('close', () => {
+      // A late "closed" notice after the window was opened again is ignored.
+      if (hub.open) return;
+      const tool = content.querySelector(':scope > dialog');
+      if (tool) tool.close();
+    });
+    return hub;
+  }
+  function openInHub(d, key) {
+    const hub = hubWindow(key);
+    const content = hub.querySelector('.uc-hub-content');
+    const current = content.querySelector(':scope > dialog');
+    if (current && current !== d) {
+      switching = true;
+      try {
+        current.close();
+      } finally {
+        switching = false;
+      }
+    }
+    if (!d.dataset.hubBound) {
+      d.dataset.hubBound = 'true';
+      d.addEventListener('close', () => {
+        if (d.open || !d.classList.contains('uc-in-hub')) return;
+        d.classList.remove('uc-in-hub');
+        document.body.append(d);
+        const h = d.dataset.inHub && document.getElementById(d.dataset.inHub);
+        delete d.dataset.inHub;
+        // The tool's own Close (or Escape in it) closes the group window too; switching tools does not.
+        if (h?.open && !switching && !h.querySelector('.uc-hub-content > dialog')) h.close();
+      });
+    }
+    d.classList.add('uc-in-hub');
+    d.dataset.inHub = key;
+    if (d.parentElement !== content) content.append(d);
+    if (!d.open) realShow.call(d);
+    const name = HUBS[key].tools.find(t => t[0] === d.id)?.[1] || '';
+    hub.querySelector(':scope > .uc-window-body > h2, :scope > h2').textContent =
+      HUBS[key].title + (name ? ' · ' + name : '');
+    for (const b of hub.querySelectorAll('.uc-hub-item'))
+      b.setAttribute('aria-current', String(b.dataset.tool === d.id));
+    if (!hub.open || hub.classList.contains('uc-pinned')) open(hub);
+    else front(hub);
+  }
+  // Opens a group window on its first tool (or the one last used).
+  function openHub(key) {
+    const hub = hubWindow(key);
+    const shown = hub.querySelector('.uc-hub-content > dialog');
+    if (shown && hub.open) return front(hub);
+    let last = '';
+    try {
+      last = localStorage.getItem('uc-hub-last-' + key) || '';
+    } catch {}
+    const tools = HUBS[key].tools;
+    const pick =
+      tools.find(t => t[0] && t[0] === last && window[t[2]]) || tools.find(t => t[0] && window[t[2]]);
+    if (pick) window[pick[2]]();
+    else open(hub);
+  }
+
   // ---- Opening ----
   function open(d) {
     manage(d);
     if (d.dataset.modal === 'true') return realShowModal.call(d);
+    const hubKey = HUB_OF[d.id];
+    if (hubKey && !d.classList.contains('uc-pinned') && !saved[keyOf(d)]?.pinned) {
+      try {
+        localStorage.setItem('uc-hub-last-' + hubKey, d.id);
+      } catch {}
+      return openInHub(d, hubKey);
+    }
     const col = saved[keyOf(d)]?.pinned;
     if (col && (d.classList.contains('uc-pinned') || pin(d, col))) {
       if (!d.open) realShow.call(d);
@@ -388,5 +541,5 @@
     e.preventDefault();
   });
   addEventListener('resize', () => document.querySelectorAll('dialog.uc-window[open]').forEach(clamp));
-  window.toolWindows = { manage, open, pin, unpin, clamp, saved: () => saved };
+  window.toolWindows = { manage, open, pin, unpin, clamp, saved: () => saved, hubs: HUBS, openHub };
 })();

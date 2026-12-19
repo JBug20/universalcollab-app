@@ -3,7 +3,7 @@
 // records a new shortcut from the keys pressed, clears one, and picks the Mute source.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { openStudio } from './helpers/studio-page.mjs';
+import { openStudio, openFromTools } from './helpers/studio-page.mjs';
 const { accelerator } = createRequire(import.meta.url)('../DesktopSource/keyboard-shortcuts.js');
 const key = (code, mods = {}) =>
   accelerator({ code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
@@ -67,7 +67,7 @@ try {
     );
     menu.open = true;
   });
-  await page.locator('.app-menu[open] .menu-popup').getByText('Keyboard shortcuts').click();
+  await openFromTools(page, 'Keyboard shortcuts');
   const win = page.locator('#keyboardShortcutsWindow');
   await win.waitFor({ state: 'visible' });
   assert.match(await win.textContent(), /Shortcuts are off/);

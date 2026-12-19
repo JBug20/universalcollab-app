@@ -1961,3 +1961,144 @@ dialog.uc-window > .uc-edge {
   text-align: left;
   min-width: 150px;
 }
+
+/* Tool groups (tool-windows.js): a list of tools down the side, the chosen tool beside it. */
+dialog.uc-hub-window[open] > .uc-window-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+.uc-hub {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+}
+.uc-hub-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px;
+  overflow: auto;
+  background: #181a22;
+  border-right: 1px solid #343847;
+}
+.uc-hub-nav .uc-hub-item {
+  margin: 0;
+  text-align: left;
+  min-height: 34px;
+  padding: 6px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+.uc-hub-nav .uc-hub-item:hover {
+  background: #ffffff10;
+}
+.uc-hub-nav .uc-hub-item[aria-current='true'] {
+  background: #493061;
+  border-color: #7a5aa3;
+  font-weight: 650;
+}
+.uc-hub-content {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.uc-hub-content > .uc-hub-empty {
+  margin: 20px;
+}
+.uc-hub-content > dialog ~ .uc-hub-empty,
+.uc-hub-content > .uc-hub-empty:has(~ dialog[open]) {
+  display: none;
+}
+dialog.uc-window.uc-in-hub[open] {
+  position: static;
+  inset: auto;
+  flex: 1 1 auto;
+  width: auto !important;
+  height: auto !important;
+  min-width: 0;
+  min-height: 0;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  z-index: auto;
+}
+dialog.uc-window.uc-in-hub > .uc-window-bar,
+dialog.uc-window.uc-in-hub > .uc-edge {
+  display: none;
+}
+@media (max-width: 760px) {
+  .uc-hub {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .uc-hub-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid #343847;
+  }
+}
+/* Find a tool or setting (Ctrl+K). */
+dialog.tool-search[open] {
+  position: fixed;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  width: min(560px, calc(100vw - 32px));
+  max-height: 70vh;
+  padding: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 20px 60px #000b;
+}
+.tool-search input {
+  width: 100%;
+  font-size: 15px;
+}
+.tool-search-results {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tool-search-results button {
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+}
+.tool-search-results button[aria-selected='true'],
+.tool-search-results button:hover {
+  background: #493061;
+  border-color: #7a5aa3;
+}
+.tool-search-results small {
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
+.menu-popup .menu-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+.menu-popup .menu-group small {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.7;
+}

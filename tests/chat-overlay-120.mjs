@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { openStudio } from './helpers/studio-page.mjs';
+import { openStudio, openFromTools } from './helpers/studio-page.mjs';
 const require = createRequire(import.meta.url);
 const overlays = require('../DesktopSource/overlays.cjs');
 const L = require('../DesktopSource/chat-overlay.js');
@@ -139,7 +139,7 @@ try {
     );
     menu.open = true;
   });
-  await page.locator('.app-menu[open] .menu-popup').getByText('Chat overlay').click();
+  await openFromTools(page, 'Chat overlay');
   await page.locator('#chatOverlayWindow').waitFor({ state: 'visible' });
   assert.match(await page.locator('#chatOverlayCount').textContent(), /2 recent messages/);
   await page.locator('#chatOverlayHideCommands').uncheck();

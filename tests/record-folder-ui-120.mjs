@@ -1,7 +1,7 @@
 // Recordings folder (1.2.0), window side: Settings → OBS shows where recordings and clips are saved, with Choose
 // folder…, a typed folder, Open folder and the free space; Tools → Recordings folder opens it.
 import assert from 'node:assert/strict';
-import { openStudio } from './helpers/studio-page.mjs';
+import { openStudio, openFromTools } from './helpers/studio-page.mjs';
 const { browser, page, errors } = await openStudio();
 try {
   await page.evaluate(() => {
@@ -46,7 +46,7 @@ try {
     );
     menu.open = true;
   });
-  await page.locator('.app-menu[open] .menu-popup').getByText('Recordings folder').click();
+  await openFromTools(page, 'Recordings folder');
   const input = page.locator('#obsRecordDirectory');
   await page.waitForFunction(
     () => document.getElementById('obsRecordDirectory').value === 'C:\\Users\\me\\Videos'

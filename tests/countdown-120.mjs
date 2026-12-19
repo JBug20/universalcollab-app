@@ -3,7 +3,7 @@
 // switches to the BRB scene and I'm back returns to the scene you were on; the remote/shortcut action toggles BRB.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { openStudio } from './helpers/studio-page.mjs';
+import { openStudio, openFromTools } from './helpers/studio-page.mjs';
 const require = createRequire(import.meta.url);
 const { cleanTimer } = require('../DesktopSource/overlays.cjs');
 const { overlayTimer, fmt } = require('../DesktopSource/countdown.js');
@@ -40,7 +40,7 @@ try {
     );
     menu.open = true;
   });
-  await page.locator('.app-menu[open] .menu-popup').getByText('Countdown & BRB').click();
+  await openFromTools(page, 'Countdown & BRB');
   await page.locator('#countdownWindow').waitFor({ state: 'visible' });
   assert.deepEqual(await page.locator('#countdownLiveScene option').allTextContents(), [
     "Don't switch",

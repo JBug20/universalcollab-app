@@ -1,7 +1,7 @@
 // Gaming PC helper (1.2.0), window: Tools → Gaming PC helper turns it on, finds the capture card, adds the cover, saves
 // the helper, shows the gaming PC and the cover state, and the notice says when the game is covered.
 import assert from 'node:assert/strict';
-import { openStudio } from './helpers/studio-page.mjs';
+import { openStudio, openFromTools } from './helpers/studio-page.mjs';
 
 const { browser, page, errors } = await openStudio();
 try {
@@ -13,7 +13,7 @@ try {
     );
     menu.open = true;
   });
-  await page.locator('.app-menu[open] .menu-popup').getByText('Gaming PC helper (Steam overlay)').click();
+  await openFromTools(page, 'Gaming PC helper');
   await page.locator('#gamePcWindow').waitFor({ state: 'visible' });
   await page.waitForFunction(() => gamePcState.textContent === 'Off.');
   // The capture card is found and remembered.

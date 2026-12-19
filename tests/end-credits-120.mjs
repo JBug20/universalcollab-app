@@ -3,7 +3,7 @@
 // overlay, a new relay broadcast starts a new list, and Tools → End credits & alerts has the settings and links.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { openStudio } from './helpers/studio-page.mjs';
+import { openStudio, openFromTools } from './helpers/studio-page.mjs';
 const { section, alertTitle, collect, newSession } = createRequire(import.meta.url)(
   '../DesktopSource/end-credits.js'
 );
@@ -86,7 +86,7 @@ try {
     );
     menu.open = true;
   });
-  await page.locator('.app-menu[open] .menu-popup').getByText('End credits & alerts').click();
+  await openFromTools(page, 'End credits & alerts');
   const win = page.locator('#endCreditsWindow');
   await win.waitFor({ state: 'visible' });
   assert.match(await win.locator('.credits-counts').textContent(), /Subscribers: 1 · Chatters: 1/);

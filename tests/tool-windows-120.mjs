@@ -8,32 +8,46 @@ import { openStudio } from './helpers/studio-page.mjs';
 const { browser, page, errors } = await openStudio({ viewport: { width: 1366, height: 768 } });
 try {
   await page.waitForFunction(() => window.toolWindows && window.openStreamReports && window.liveCaptions);
-  const openTool = n =>
-    page.evaluate(n => {
-      const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === n);
-      b.click();
-    }, n);
-  await openTool('Live captions');
-  const win = page.locator('#liveCaptionsWindow');
+  // Live captions opens inside its group window, On screen (Tools → On screen).
+  const openTool = () => page.evaluate(() => window.openLiveCaptions());
+  await openTool();
+  const win = page.locator('#hubOnScreen');
   await win.waitFor({ state: 'visible' });
   // Not blocking: the rest of the app still works with it open.
-  assert.equal(
-    await page.evaluate(() => document.querySelector('#liveCaptionsWindow').matches(':modal')),
-    false
-  );
+  assert.equal(await page.evaluate(() => document.querySelector('#hubOnScreen').matches(':modal')), false);
   assert.equal(await win.evaluate(d => d.classList.contains('uc-window')), true);
-  const bar = win.locator('.uc-window-bar');
-  assert.equal(await bar.locator('strong').textContent(), 'Live captions', 'named after the window');
+  const bar = win.locator(':scope > .uc-window-bar');
+  assert.equal(
+    await bar.locator('strong').textContent(),
+    'On screen · Live captions',
+    'named after the tool'
+  );
+  assert.equal(
+    await page.evaluate(() => document.getElementById('liveCaptionsWindow').parentElement.className),
+    'uc-hub-content',
+    'the tool is shown inside the group window'
+  );
+  // Another tool of the group replaces it in the same window.
+  await win.locator('.uc-hub-item', { hasText: 'Stream labels' }).click();
+  await page.waitForFunction(() =>
+    document.getElementById('streamLabelsWindow').classList.contains('uc-in-hub')
+  );
+  assert.equal(await page.locator('#liveCaptionsWindow').evaluate(d => d.open), false, 'one tool at a time');
+  assert.equal(await win.evaluate(d => d.open), true);
+  await win.locator('.uc-hub-item', { hasText: 'Live captions' }).click();
+  await page.waitForFunction(() =>
+    document.getElementById('liveCaptionsWindow').classList.contains('uc-in-hub')
+  );
   // Contents scroll inside the window; the title bar stays.
-  const body = await win
-    .locator('.uc-window-body')
+  const body = await page
+    .locator('#liveCaptionsWindow .uc-window-body')
     .evaluate(b => ({ sh: b.scrollHeight, ch: b.clientHeight }));
   assert.ok(body.sh > body.ch, 'long window scrolls: ' + JSON.stringify(body));
-  await win.locator('.uc-window-body').evaluate(b => (b.scrollTop = 400));
+  await page.locator('#liveCaptionsWindow .uc-window-body').evaluate(b => (b.scrollTop = 400));
   assert.ok((await bar.boundingBox()).y >= 0);
   // Resize from the bottom-right corner and the left edge.
   let after = await win.boundingBox();
-  const se = await win.locator('.uc-edge-se').boundingBox();
+  const se = await win.locator(':scope > .uc-edge-se').boundingBox();
   await page.mouse.move(se.x + 7, se.y + 7);
   await page.mouse.down();
   await page.mouse.move(se.x - 93, se.y - 193, { steps: 5 });
@@ -50,7 +64,7 @@ try {
   after = await win.boundingBox();
   assert.ok(Math.abs(after.x - (before.x - 100)) <= 2 && Math.abs(after.y - (before.y + 100)) <= 2, 'moved');
   const moved = after;
-  const w = await win.locator('.uc-edge-w').boundingBox();
+  const w = await win.locator(':scope > .uc-edge-w').boundingBox();
   await page.mouse.move(w.x + 3, w.y + 40);
   await page.mouse.down();
   await page.mouse.move(w.x - 47, w.y + 40, { steps: 3 });
@@ -61,33 +75,36 @@ try {
   await win.locator('select').first().focus();
   await page.keyboard.press('Escape');
   await win.waitFor({ state: 'hidden' });
-  await openTool('Live captions');
+  assert.equal(
+    await page.locator('#liveCaptionsWindow').evaluate(d => d.open),
+    false,
+    'the tool closes with it'
+  );
+  await openTool();
   await win.waitFor({ state: 'visible' });
   const again = await win.boundingBox();
   for (const k of ['x', 'y', 'width', 'height'])
     assert.ok(Math.abs(again[k] - after[k]) <= 2, k + ' remembered');
   // Two windows: the one clicked comes to the front; × closes.
   await page.evaluate(() => window.openStreamReports());
-  const reports = page.locator('#streamReportWindow');
+  const reports = page.locator('#hubGoingLive');
   await reports.waitFor({ state: 'visible' });
   const z = () =>
     page.evaluate(() =>
-      ['liveCaptionsWindow', 'streamReportWindow'].map(id => Number(document.getElementById(id).style.zIndex))
+      ['hubOnScreen', 'hubGoingLive'].map(id => Number(document.getElementById(id).style.zIndex))
     );
   let [a, b] = await z();
   assert.ok(b > a, 'newest in front');
   await bar.click({ position: { x: 60, y: 10 } });
   [a, b] = await z();
   assert.ok(a > b, 'clicked one in front');
-  await reports.locator('.uc-window-bar > button').last().click();
+  await reports.locator(':scope > .uc-window-bar > button').last().click();
   await reports.waitFor({ state: 'hidden' });
   // Pinned into the right column as a panel, then floated again.
   await bar.locator('.uc-pin').click();
   await page.locator('.uc-pin-menu button', { hasText: 'Pin right' }).click();
-  await page.waitForFunction(
-    () => document.getElementById('liveCaptionsWindow').parentElement.id === 'dockRight'
-  );
-  assert.equal(await win.evaluate(d => d.dataset.dock), 'win-liveCaptionsWindow');
+  await page.waitForFunction(() => document.getElementById('hubOnScreen').parentElement.id === 'dockRight');
+  assert.equal(await win.evaluate(d => d.dataset.dock), 'win-hubOnScreen');
   assert.equal(await bar.locator('.uc-float').isVisible(), true);
   assert.equal(await bar.locator('.uc-pin').isVisible(), false);
   assert.ok(
@@ -97,20 +114,18 @@ try {
   // Closed and opened again: back in its place in the layout.
   await bar.locator('> button').last().click();
   await win.waitFor({ state: 'hidden' });
-  await openTool('Live captions');
+  await openTool();
   await page.waitForFunction(() => {
-    const d = document.getElementById('liveCaptionsWindow');
+    const d = document.getElementById('hubOnScreen');
     return d.open && d.parentElement.id === 'dockRight';
   });
   await bar.locator('.uc-float').click();
-  await page.waitForFunction(
-    () => document.getElementById('liveCaptionsWindow').parentElement === document.body
-  );
+  await page.waitForFunction(() => document.getElementById('hubOnScreen').parentElement === document.body);
   assert.equal(await win.evaluate(d => d.dataset.dock), undefined);
   const floated = await win.boundingBox();
   assert.ok(Math.abs(floated.x - after.x) <= 2, 'back where it floated before');
   assert.equal(
-    await page.evaluate(() => JSON.parse(localStorage.getItem('uc-windows-v1')).liveCaptionsWindow.pinned),
+    await page.evaluate(() => JSON.parse(localStorage.getItem('uc-windows-v1')).hubOnScreen.pinned),
     undefined
   );
   // Kept on screen when the app window gets smaller.

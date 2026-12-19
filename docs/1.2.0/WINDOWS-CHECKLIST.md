@@ -43,6 +43,14 @@ You need:
 - [ ] Pin → Pin right: the window becomes a panel in the right column, with a divider to resize it against the panel above. Close it and open it again from Tools: it opens in the same place in the layout. Float: it is a window again where it was before.
 - [ ] Make the UniversalCollab window small: open windows stay reachable on screen.
 
+## 2b2. Tools menu (UI rework)
+
+- [ ] Tools shows four groups (On screen, Going live, Recording & clips, Controls), Find a tool or setting, and Relay Admin. Connection items are only in ⚙ Settings; Show OBS window is in View.
+- [ ] Each group opens one window with its tools listed down the side; clicking another tool swaps it in the same window. Close it and open the group again: it opens on the tool you used last.
+- [ ] Opening a tool from elsewhere (Stream controls ⋯ → Check stream readiness, the stream report at the end of a broadcast) opens it inside its group window.
+- [ ] A group window moves, resizes and pins like any window. A tool you pinned on its own in preview.48–50 stays pinned on its own.
+- [ ] Ctrl+K (or Tools → Find a tool or setting): type "capt" → Live captions; "kick" → Platform connections; Enter opens it, Escape closes the search.
+
 ## 2c. OBS scenes in the main window (UI rework)
 
 - [ ] With OBS connected, the Stream layout panel's title bar shows **OBS scene** and **Relay layout**. Click OBS scene: the main preview shows the OBS scene on OBS's program with its sources outlined, and the sources list beside it. The choice is kept after restarting the app.

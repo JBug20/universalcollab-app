@@ -3,7 +3,7 @@
 // bitrate can be set in Simple mode only, and Tools → Connection test shows it all.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { openStudio } from './helpers/studio-page.mjs';
+import { openStudio, openFromTools } from './helpers/studio-page.mjs';
 const require = createRequire(import.meta.url);
 const { uploadTest, URL_UP } = require('../DesktopSource/connection-test.cjs');
 const { recommend } = require('../DesktopSource/connection-test.js');
@@ -138,7 +138,7 @@ try {
     );
     menu.open = true;
   });
-  await page.locator('.app-menu[open] .menu-popup').getByText('Connection test').click();
+  await openFromTools(page, 'Connection test');
   await page.locator('#connectionTestWindow').waitFor({ state: 'visible' });
   await page.locator('#connectionRun').click();
   await page.waitForFunction(() =>

@@ -2,7 +2,7 @@
 // the chosen microphone, language, speed and transcript (remembered), turns them on and off, and the shortcut /
 // remote action (window.liveCaptions.toggle) does the same.
 import assert from 'node:assert/strict';
-import { openStudio } from './helpers/studio-page.mjs';
+import { openStudio, openFromTools } from './helpers/studio-page.mjs';
 
 const { browser, page, errors } = await openStudio();
 try {
@@ -15,7 +15,7 @@ try {
     );
     menu.open = true;
   });
-  await page.locator('.app-menu[open] .menu-popup').getByText('Live captions').click();
+  await openFromTools(page, 'Live captions');
   const win = page.locator('#liveCaptionsWindow');
   await win.waitFor({ state: 'visible' });
   await page.waitForFunction(() =>

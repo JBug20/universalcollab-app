@@ -569,3 +569,17 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
   await page.goto('file://' + new URL('../../DesktopSource/portal.html', import.meta.url).pathname);
   return { browser, page, errors };
 }
+
+// Tools → a group window (On screen, Going live, Recording & clips, Controls) → a tool in its list.
+export async function openFromTools(page, label) {
+  const hub = await page.evaluate(
+    label =>
+      Object.values(window.toolWindows.hubs).find(h => h.tools.some(t => t[1].startsWith(label)))?.title,
+    label
+  );
+  if (!hub) throw Error('No Tools group has ' + label);
+  if (!(await page.locator('.app-menu[open]').count()))
+    await page.locator('.app-menu > summary', { hasText: 'Tools' }).click();
+  await page.locator('.app-menu[open] .menu-popup button.menu-group > strong', { hasText: hub }).click();
+  await page.locator('dialog.uc-hub-window[open] .uc-hub-item', { hasText: label }).click();
+}

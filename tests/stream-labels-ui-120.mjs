@@ -2,7 +2,7 @@
 // each label says now, own formats are used, Add to OBS asks the app, and a new relay broadcast starts the "this
 // stream" labels from zero while the latest ones stay.
 import assert from 'node:assert/strict';
-import { openStudio } from './helpers/studio-page.mjs';
+import { openStudio, openFromTools } from './helpers/studio-page.mjs';
 
 const { browser, page, errors } = await openStudio();
 try {
@@ -35,7 +35,7 @@ try {
     );
     menu.open = true;
   });
-  await page.locator('.app-menu[open] .menu-popup').getByText('Stream labels').click();
+  await openFromTools(page, 'Stream labels');
   const win = page.locator('#streamLabelsWindow');
   await win.waitFor({ state: 'visible' });
   assert.match(await page.locator('#streamLabelsFolder').textContent(), /Stream Labels/);

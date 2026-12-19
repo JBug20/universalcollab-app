@@ -2,7 +2,7 @@
 // markers through the normal marker code (same list as the Mark button); turned-off triggers do nothing; Tools →
 // Automatic markers shows the settings and what was placed.
 import assert from 'node:assert/strict';
-import { openStudio } from './helpers/studio-page.mjs';
+import { openStudio, openFromTools } from './helpers/studio-page.mjs';
 
 const { browser, page, errors } = await openStudio();
 try {
@@ -56,7 +56,7 @@ try {
     );
     menu.open = true;
   });
-  await page.locator('.app-menu[open] .menu-popup').getByText('Automatic markers').click();
+  await openFromTools(page, 'Automatic markers');
   const win = page.locator('#autoMarkersWindow');
   await win.waitFor({ state: 'visible' });
   assert.match(await page.locator('#autoMarkersList').textContent(), /Raid from BigStreamer/);
