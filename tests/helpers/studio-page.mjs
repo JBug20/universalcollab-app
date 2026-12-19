@@ -472,6 +472,13 @@ export async function openStudio({ viewport = { width: 1500, height: 1000 } } = 
           return {};
         }
         if (fe && op === 'source-lock') feItem().sceneItemLocked = input.locked;
+        if (fe && op === 'source-delete') fe.items = fe.items.filter(i => i.sceneItemId !== input.id);
+        if (fe && op === 'source-order') {
+          const it = feItem();
+          fe.items = fe.items.filter(i => i !== it);
+          fe.items.splice(input.index, 0, it);
+          fe.items.forEach((i, n) => (i.sceneItemIndex = n));
+        }
         if (fe && op === 'source-visible') feItem().sceneItemEnabled = input.enabled;
         if (op === 'settings')
           return {

@@ -340,8 +340,14 @@
     image.id = 'obsEditorImage';
     image.alt = '';
     image.draggable = false;
+    // Live video of OBS's program (Virtual Camera), used instead of pictures when the scene is the one on air.
+    const video = el('video');
+    video.id = 'obsEditorVideo';
+    video.muted = true;
+    video.playsInline = true;
+    video.hidden = true;
     const boxes = el('div', null, 'obs-editor-boxes');
-    stage.append(image, boxes);
+    stage.append(image, video, boxes);
     const list = el('div', null, 'obs-editor-list');
     list.id = 'obsEditorList';
     const info = el('p', null, 'obs-editor-info');
@@ -358,14 +364,52 @@
         'hint'
       )
     );
+    // Under the list: add, remove and order sources (as in OBS's Sources dock).
+    const sourceTools = el('div', null, 'obs-editor-tools');
+    const addSource = btn('+ Add', () => {
+      const pick = $('obsEditScene');
+      if (pick && [...pick.options].some(o => o.value === scene)) {
+        pick.value = scene;
+        pick.dispatchEvent(new Event('change'));
+      }
+      window.addObsSource?.();
+    });
+    addSource.id = 'obsEditorAdd';
+    addSource.title = 'Add a source to this OBS scene';
+    const removeSource = btn('Remove', () => {
+      const i = item(chosen);
+      if (!i || !confirm('Remove ' + i.sourceName + ' from this OBS scene?')) return;
+      chosen = null;
+      void act(() => call('source-delete', { sceneName: scene, id: i.sceneItemId }));
+    });
+    removeSource.id = 'obsEditorRemove';
+    const order = delta => () => {
+      const i = item(chosen);
+      if (!i) return;
+      const index = items.indexOf(i) + delta;
+      if (index < 0 || index >= items.length) return;
+      void act(() => call('source-order', { sceneName: scene, id: i.sceneItemId, index }));
+    };
+    const up = btn('▲', order(1));
+    up.id = 'obsEditorUp';
+    up.setAttribute('aria-label', 'Bring the selected source forward');
+    const down = btn('▼', order(-1));
+    down.id = 'obsEditorDown';
+    down.setAttribute('aria-label', 'Send the selected source backward');
+    sourceTools.append(addSource, removeSource, up, down);
+    side.insertBefore(sourceTools, info);
     const main = el('div', null, 'obs-editor-main');
     main.append(stage, side);
     const menu = el('div', null, 'obs-editor-menu');
     menu.id = 'obsEditorMenu';
     menu.setAttribute('role', 'menu');
     menu.hidden = true;
-    dialog.append(head, main, menu);
+    // Everything sits in one block, so it can move between this window and the Stream layout panel.
+    const root = el('div', null, 'obs-editor-root');
+    root.append(head, main, menu);
+    dialog.append(root);
     document.body.append(dialog);
+    let inPanel = false;
 
     function say(text) {
       info.textContent = text;
@@ -471,8 +515,7 @@
         base = r.base?.width ? r.base : base;
         items = r.items || [];
         stage.style.aspectRatio = base.width + ' / ' + base.height;
-        // As wide as fits, and never taller than the window: the boxes are placed on the stage's width.
-        stage.style.width = `min(100%, calc((100vh - 150px) * ${base.width / base.height}))`;
+        fit();
         if (chosen !== null && !item(chosen)) chosen = null;
         // Only redraw when OBS reports something new (boxes being hovered or grabbed stay put).
         const sig = JSON.stringify([base, items, chosen]);
@@ -484,8 +527,39 @@
         say(e.message);
       }
     }
+    // As wide as fits, and never taller than the window (or the panel): the boxes are placed on the stage's width.
+    function fit() {
+      const ratio = base.width / base.height;
+      if (inPanel) {
+        const w = Math.max(
+          160,
+          Math.min(main.clientWidth - side.offsetWidth - 14, main.clientHeight * ratio)
+        );
+        stage.style.width = Math.floor(w) + 'px';
+      } else stage.style.width = `min(100%, calc((100vh - 150px) * ${ratio}))`;
+    }
+    // Live video when editing the scene on OBS's program (and OBS's Virtual Camera preview is running); else
+    // pictures of the scene. In the main window pictures come once a second (every 3 s while OBS streams or records),
+    // so editing never adds much work for OBS during a stream; the window refreshes faster while it is open.
+    function liveOK() {
+      const s = window.obsLiveStream;
+      return !!(s && s.active && scene && scene === window.obsProgramScene);
+    }
+    function showVideo() {
+      const on = open && liveOK();
+      if (on && video.srcObject !== window.obsLiveStream) video.srcObject = window.obsLiveStream;
+      if (!on && video.srcObject) video.srcObject = null;
+      video.hidden = !on;
+      image.hidden = on;
+      if (on && video.paused) video.play().catch(() => {});
+      return on;
+    }
+    window.addEventListener('obs-live-stream', () => {
+      if (open && !showVideo()) void picture();
+    });
     async function picture() {
       if (!open || imageBusy) return;
+      if (showVideo()) return;
       imageBusy = true;
       try {
         const width = Math.min(1920, Math.max(320, Math.round(stage.clientWidth * (devicePixelRatio || 1))));
@@ -494,7 +568,8 @@
       } catch {
       } finally {
         imageBusy = false;
-        if (open) setTimeout(picture, 150);
+        const busy = window.obsOutputs?.stream?.outputActive || window.obsOutputs?.record?.outputActive;
+        if (open) setTimeout(picture, !inPanel ? 150 : document.hidden ? 5000 : busy ? 3000 : 1000);
       }
     }
     // Changes during a drag go to OBS at most every 80 ms; the latest wins.
@@ -694,12 +769,12 @@
       menu.style.top = Math.max(8, Math.min(e.clientY, innerHeight - menu.offsetHeight - 8)) + 'px';
       menu.querySelector('button:not([disabled])')?.focus();
     });
-    dialog.addEventListener('pointerdown', e => {
+    root.addEventListener('pointerdown', e => {
       if (!menu.contains(e.target) && !stage.contains(e.target)) menu.hidden = true;
     });
 
     // ---- Keys ----
-    dialog.addEventListener('keydown', e => {
+    root.addEventListener('keydown', e => {
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
       if (e.key === 'Escape' && !menu.hidden) {
         menu.hidden = true;
@@ -730,12 +805,15 @@
     };
     new ResizeObserver(() => open && paint()).observe(stage);
     dialog.addEventListener('close', () => {
+      if (inPanel) return;
       open = false;
       menu.hidden = true;
       clearInterval(stateTimer);
     });
     window.openObsSceneEditor = async sceneName => {
       if (!window.obsConnected) return note('Connect OBS first (Settings → OBS).');
+      // Already in the main window: edit that scene there.
+      if (inPanel) return panelScene(sceneName);
       let scenes = [];
       try {
         scenes = (await call('snapshot')).scenes?.map(s => s.sceneName) || [];
@@ -763,5 +841,106 @@
     const panelButton = btn('Edit on screen…', () => window.openObsSceneEditor($('obsEditScene')?.value));
     panelButton.id = 'obsEditOnScreen';
     $('obsEditScene')?.closest('label')?.after(panelButton);
+
+    // ---- In the main window: the Stream layout panel shows "OBS scene" or "Relay layout" ----
+    // OBS scene: the same editor, filling the main preview, following the scene on OBS's program (pick another in
+    // its list to edit that one). The choice is remembered; without OBS the relay layout shows.
+    const panel = $('canvasPanel');
+    const VIEW = 'uc-layout-view';
+    const host = el('div', null, 'obs-panel-host');
+    host.id = 'obsPanelHost';
+    panel?.append(host);
+    const switcher = el('span', null, 'layout-view-switch');
+    switcher.setAttribute('role', 'group');
+    switcher.setAttribute('aria-label', 'The main preview shows');
+    const obsView = btn('OBS scene', () => setView('obs'));
+    obsView.id = 'layoutViewObs';
+    obsView.title = 'Move and resize the sources of your OBS scenes here, like in OBS';
+    const relayView = btn('Relay layout', () => setView('relay'));
+    relayView.id = 'layoutViewRelay';
+    relayView.title = 'Arrange the relay layout (picture in picture, collaborators)';
+    switcher.append(obsView, relayView);
+    (panel?.querySelector(':scope > .dock-handle') || panel)?.append(switcher);
+    let view = 'relay',
+      followed = '';
+    try {
+      view = localStorage.getItem(VIEW) === 'obs' ? 'obs' : 'relay';
+    } catch {}
+    function setView(v) {
+      view = v;
+      try {
+        localStorage.setItem(VIEW, v);
+      } catch {}
+      applyView();
+    }
+    async function panelScene(name) {
+      let scenes = [];
+      try {
+        scenes = (await call('snapshot')).scenes?.map(s => s.sceneName) || [];
+      } catch (e) {
+        return say(e.message);
+      }
+      const next = name && scenes.includes(name) ? name : scene && scenes.includes(scene) ? scene : scenes[0];
+      sceneSelect.replaceChildren(...scenes.map(n => new Option(n, n)));
+      if (!next) return say('OBS has no scenes yet.');
+      sceneSelect.value = next;
+      if (next !== scene) {
+        scene = next;
+        chosen = null;
+        lastLoaded = '';
+      }
+      await load();
+      if (!showVideo()) void picture();
+    }
+    function enterPanel() {
+      if (dialog.open) dialog.close();
+      inPanel = true;
+      root.classList.add('in-panel');
+      host.append(root);
+      open = true;
+      followed = window.obsProgramScene || '';
+      void panelScene(followed);
+      clearInterval(stateTimer);
+      stateTimer = setInterval(() => {
+        if (document.hidden) return;
+        // The scene on OBS's program changed (in OBS or in the OBS scenes panel): edit that one.
+        const now = window.obsProgramScene || '';
+        if (now && now !== followed) {
+          followed = now;
+          if (now !== scene) return void panelScene(now);
+        }
+        void load();
+        showVideo();
+      }, 700);
+    }
+    function leavePanel() {
+      inPanel = false;
+      open = false;
+      clearInterval(stateTimer);
+      menu.hidden = true;
+      video.srcObject = null;
+      root.classList.remove('in-panel');
+      dialog.append(root);
+      fit();
+    }
+    function applyView() {
+      const can = !!window.obsConnected;
+      const obs = can && view === 'obs';
+      switcher.hidden = !can;
+      obsView.setAttribute('aria-pressed', String(obs));
+      relayView.setAttribute('aria-pressed', String(!obs));
+      panel?.classList.toggle('obs-mode', obs);
+      if (obs && !inPanel) enterPanel();
+      else if (!obs && inPanel) leavePanel();
+      window.dispatchEvent(new Event('resize'));
+    }
+    new ResizeObserver(() => {
+      if (!inPanel) return;
+      fit();
+      paint();
+    }).observe(host);
+    window.addEventListener('obs-connection', applyView);
+    applyView();
+    window.obsLayoutView = { set: setView, get: () => (inPanel ? 'obs' : 'relay') };
   })().catch(() => {});
 })();

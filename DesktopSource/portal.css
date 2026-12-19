@@ -2514,3 +2514,80 @@ dialog.stream-report {
 .game-pc-state.covered {
   border-color: #ffd76a;
 }
+
+/* The OBS scene editor in the main window (obs-editor.js): the Stream layout panel's "OBS scene" view. */
+#canvasPanel.obs-mode > :not(.dock-handle):not(.obs-panel-host) {
+  display: none !important;
+}
+#canvasPanel:not(.obs-mode) > .obs-panel-host {
+  display: none;
+}
+.obs-panel-host {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.obs-editor-root.in-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.obs-editor-root.in-panel .obs-editor-head {
+  margin-bottom: 6px;
+}
+.obs-editor-root.in-panel .obs-editor-head h2,
+.obs-editor-root.in-panel .obs-editor-head > button:last-child {
+  display: none;
+}
+.obs-editor-root.in-panel .obs-editor-head select {
+  margin-right: auto;
+}
+.obs-editor-root.in-panel .obs-editor-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) 220px;
+}
+.obs-editor-root.in-panel .obs-editor-side {
+  max-height: 100%;
+  overflow: auto;
+}
+.obs-editor-stage video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+.obs-editor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0;
+}
+.obs-editor-tools button {
+  margin: 0;
+  min-height: 28px;
+  padding: 0 10px;
+}
+.layout-view-switch {
+  float: right;
+  display: inline-flex;
+  gap: 2px;
+  margin: -3px 0 -3px 8px;
+}
+.layout-view-switch button {
+  margin: 0;
+  min-height: 22px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #ffffff14;
+  border: 1px solid #ffffff26;
+}
+.layout-view-switch button[aria-pressed='true'] {
+  background: #ffffff40;
+  border-color: #ffffff70;
+}

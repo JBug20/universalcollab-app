@@ -43,6 +43,15 @@ You need:
 - [ ] Pin → Pin right: the window becomes a panel in the right column, with a divider to resize it against the panel above. Close it and open it again from Tools: it opens in the same place in the layout. Float: it is a window again where it was before.
 - [ ] Make the UniversalCollab window small: open windows stay reachable on screen.
 
+## 2c. OBS scenes in the main window (UI rework)
+
+- [ ] With OBS connected, the Stream layout panel's title bar shows **OBS scene** and **Relay layout**. Click OBS scene: the main preview shows the OBS scene on OBS's program with its sources outlined, and the sources list beside it. The choice is kept after restarting the app.
+- [ ] Drag a source to move it, drag the red handles to resize (Shift stretches, Alt crops), right-click for Fit / Centre / Rotate / Flip: OBS changes at the same time. Ctrl+Z undoes.
+- [ ] Click a source in the list to select it; 👁 hides it, 🔓 locks it; ▲ ▼ change its order; Remove takes it out of the scene (asks first); + Add opens Add OBS source for this scene.
+- [ ] Click another scene in the OBS scenes panel (or switch in OBS): the preview follows it. Pick another scene from the list above the preview to edit it without switching OBS.
+- [ ] With the OBS preview set to Live video (Settings → OBS → Preview type), the scene on air shows as live video; another scene shows pictures about once a second. While streaming, the OBS Stats dock shows no extra lag from the preview.
+- [ ] Relay layout brings the relay layout back. Tools → Edit OBS scene on screen still opens the editor as a window when the panel shows the relay layout.
+
 ## 3. Streaming
 
 - [ ] New stream with two or more destinations → Create & prepare → Start Stream: every destination goes green in Destination health.

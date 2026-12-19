@@ -767,6 +767,8 @@
           editScene = state.sceneName;
           // Stream and recording timers for the status bar (durations count on locally between polls).
           window.obsOutputs = { stream: state.stream, record: state.record, at: Date.now() };
+          // The scene on OBS's program, for the OBS scene editor in the main window (obs-editor.js).
+          window.obsProgramScene = state.current || '';
           fillRecordScenes();
           void autoSplit();
           if (state.available?.includes?.('SetStudioModeEnabled'))
@@ -1274,6 +1276,9 @@
   // OBS preview scene fill the editor. With the relay video live, Program shows the relay instead.
   const studioOn = () => !!window.studioMode?.enabled;
   function showLive(stream) {
+    // OBS's program as live video (Virtual Camera), also for the OBS scene editor in the main window.
+    window.obsLiveStream = stream || null;
+    window.dispatchEvent(new Event('obs-live-stream'));
     if (studioOn()) {
       window.streamCanvas.live?.(null);
       window.studioMode.program(stream);

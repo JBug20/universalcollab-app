@@ -652,6 +652,7 @@
     open('obsSourceAddWindow');
     void window.refreshObsSourceTypes?.();
   }
+  window.addObsSource = addObsSource;
   $('obsScenes').oncontextmenu = e => {
     const b = e.target.closest('button');
     if (b) {
