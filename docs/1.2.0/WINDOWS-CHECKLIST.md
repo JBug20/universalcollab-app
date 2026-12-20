@@ -58,6 +58,15 @@ You need:
 - [ ] With a small window (e.g. 1366×768) Stream controls scrolls to show Destination health; every panel scrolls when it is too small, with its title bar staying at the top.
 - [ ] The dividers between panels and columns show a short line and light up under the mouse.
 
+## 2d2. Collaborators' POV before going live (needs relay 1.2.0-preview.3, app 1.2.0-preview.59 on both PCs)
+
+- [ ] Install relay 1.2.0-preview.3 (UniversalCollab-ServerUpdate-1.2.0-preview.3.zip). Its first console line says UNIVERSALCOLLAB 1.2.0-preview.3; the panel's Stop button stops it.
+- [ ] Person A: Settings → OBS → POV feed set up, then tick "Let collaborators preview my POV when I'm not live" (off by default). The settings say "Preview is on". OBS → the POV scene → Filters → UniversalCollab POV feed → Stream mode: Always.
+- [ ] Person B (with Collab active with A): Tools → Going live → Collaborators' POV lists A; the Collab menu shows "Preview A's POV". Preview POV shows A's POV (no model), muted, within a few seconds, with neither person live.
+- [ ] A unticks the box: within a few seconds B's preview stops ("no longer sharing"), and A's OBS filter is back to Stream mode: Streaming.
+- [ ] A disconnects from the relay with the box ticked: OBS's filter goes back to Streaming; reconnecting turns it back to Always.
+- [ ] Someone without Collab with A cannot see A in the list.
+
 ## 2e. Relay moved to a new address
 
 - [ ] Settings → Relay: the Relay server list shows each saved relay's full name.

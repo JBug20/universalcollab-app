@@ -364,7 +364,8 @@
         ['readinessWindow', 'Check stream readiness', 'openReadiness'],
         ['connectionTestWindow', 'Connection test', 'openConnectionTest'],
         ['announceWindow', 'Go-live announcements', 'openAnnouncements'],
-        ['streamReportWindow', 'Stream reports', 'openStreamReports']
+        ['streamReportWindow', 'Stream reports', 'openStreamReports'],
+        ['povPreviewWindow', "Collaborators' POV", 'openPovPreview']
       ]
     },
     hubRecording: {

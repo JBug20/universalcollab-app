@@ -477,7 +477,9 @@ class OBSControls {
       fps: base ? Math.round(base / (Number(s.frame_rate_divisor) || 1)) : 0,
       installed,
       scenes,
-      on: !!(f && f.filter.filterEnabled && Number(s.stream_mode) === 2),
+      on: !!(f && f.filter.filterEnabled && [1, 2].includes(Number(s.stream_mode))),
+      // Collaborators may preview it before going live: sent whenever OBS runs ("Always"), not only while streaming.
+      preview: !!(f && Number(s.stream_mode) === 1),
       scene: f?.scene || '',
       width: Number(s.width) || 0,
       height: Number(s.height) || 0,
@@ -507,7 +509,7 @@ class OBSControls {
     if (!encoder || /hevc|h265|av1/i.test(encoder)) encoder = /nvenc/i.test(encoder) ? 'nvenc' : 'x264';
     const settings = {
       record_mode: 0,
-      stream_mode: 2,
+      stream_mode: i.preview === true ? 1 : 2,
       server: i.server,
       key: i.key + '/pov',
       encoder,
@@ -558,6 +560,20 @@ class OBSControls {
       fps: Math.round(base / settings.frame_rate_divisor),
       bitrate: settings.bitrate
     };
+  }
+  // Preview before going live on or off: the POV feed is sent always (1) or only while streaming (2).
+  async povPreview(i = {}) {
+    const { found } = await this.povScenes();
+    if (!found.length) return { on: false, preview: false };
+    const stream_mode = i.enabled === true ? 1 : 2;
+    for (const f of found)
+      await this.call('SetSourceFilterSettings', {
+        sourceName: f.scene,
+        filterName: POV_FILTER,
+        filterSettings: { stream_mode },
+        overlay: true
+      });
+    return { on: true, preview: stream_mode === 1 };
   }
   async povOff() {
     const { found } = await this.povScenes();
@@ -1125,6 +1141,7 @@ class OBSControls {
     if (op === 'pov-status') return this.povStatus();
     if (op === 'pov-setup') return this.povSetup(i);
     if (op === 'pov-off') return this.povOff();
+    if (op === 'pov-preview') return this.povPreview(i);
     if (op === 'pov-make-scene') return this.povMakeScene(i);
     if (op === 'record-stop') return this.recordStop(i);
     if (op === 'stream-stop') return this.call('StopStream');

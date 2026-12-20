@@ -3,27 +3,25 @@ const http = require('node:http'),
   https = require('node:https'),
   crypto = require('node:crypto');
 exports.start = ({ app, ipcMain, guard }) => {
-  let target = null,
-    active = null,
-    server;
-  const stop = () => {
-    target = null;
-    active?.destroy();
-    active = null;
+  // Two kinds of video, each with its own one-time local link: 'main' (your own relay output, preview.mp4) and
+  // 'pov' (a collaborator's POV feed before going live, pov-preview.mp4?user=…).
+  const targets = { main: null, pov: null },
+    active = { main: null, pov: null };
+  let server;
+  const stop = (kind = 'main') => {
+    targets[kind] = null;
+    active[kind]?.destroy();
+    active[kind] = null;
   };
   const ready = new Promise((resolve, reject) => {
     server = http.createServer((req, res) => {
-      const t = target;
-      if (
-        !t ||
-        req.method !== 'GET' ||
-        req.url !== '/' + t.key ||
-        req.headers.host !== '127.0.0.1:' + server.address().port
-      ) {
+      const kind = Object.keys(targets).find(k => targets[k] && req.url === '/' + targets[k].key);
+      const t = kind && targets[kind];
+      if (!t || req.method !== 'GET' || req.headers.host !== '127.0.0.1:' + server.address().port) {
         res.writeHead(404).end();
         return;
       }
-      active?.destroy();
+      active[kind]?.destroy();
       const upstream = (t.url.protocol === 'https:' ? https : http).request(
         t.url,
         { headers: { Authorization: 'Bearer ' + t.token, Origin: t.url.origin } },
@@ -42,7 +40,7 @@ exports.start = ({ app, ipcMain, guard }) => {
           response.on('close', () => res.destroy());
         }
       );
-      active = upstream;
+      active[kind] = upstream;
       upstream.setTimeout(20000, () => upstream.destroy());
       upstream.on('error', () => res.destroy());
       res.on('close', () => upstream.destroy());
@@ -53,8 +51,9 @@ exports.start = ({ app, ipcMain, guard }) => {
   });
   ipcMain.handle('relay-video', async (e, input) => {
     guard(e);
-    if (input?.op === 'stop') {
-      stop();
+    const kind = input?.op === 'pov-start' || input?.op === 'pov-stop' ? 'pov' : 'main';
+    if (input?.op === 'stop' || input?.op === 'pov-stop') {
+      stop(kind);
       return { ok: true };
     }
     try {
@@ -66,23 +65,28 @@ exports.start = ({ app, ipcMain, guard }) => {
         u.pathname !== '/' ||
         u.search ||
         u.hash ||
-        !/^[A-Za-z0-9_-]{1,32}:[A-Za-z0-9_-]{24,64}$/.test(input.token)
+        !/^[A-Za-z0-9_-]{1,32}:[A-Za-z0-9_-]{24,64}$/.test(input.token) ||
+        (kind === 'pov' && !/^[A-Za-z0-9_-]{1,32}$/.test(input.user || ''))
       )
         throw Error();
       await ready;
-      stop();
-      target = {
-        url: new URL('/api/v3/preview.mp4', u),
+      stop(kind);
+      targets[kind] = {
+        url: new URL(
+          kind === 'pov' ? '/api/v3/pov-preview.mp4?user=' + input.user : '/api/v3/preview.mp4',
+          u
+        ),
         token: input.token,
         key: crypto.randomBytes(32).toString('hex')
       };
-      return { ok: true, url: 'http://127.0.0.1:' + server.address().port + '/' + target.key };
+      return { ok: true, url: 'http://127.0.0.1:' + server.address().port + '/' + targets[kind].key };
     } catch {
       return { ok: false, error: 'Video preview could not start.' };
     }
   });
   app.on('before-quit', () => {
-    stop();
+    stop('main');
+    stop('pov');
     server?.close();
   });
 };

@@ -131,7 +131,7 @@
         () => window.toolWindows.openHub('hubOnScreen')
       ],
       [
-        'Going live: readiness, connection test, announcements, reports',
+        "Going live: readiness, connection test, announcements, reports, collaborators' POV",
         () => window.toolWindows.openHub('hubGoingLive')
       ],
       ['Recording & clips: clips library, markers', () => window.toolWindows.openHub('hubRecording')],

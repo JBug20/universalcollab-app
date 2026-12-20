@@ -424,6 +424,10 @@ export async function openStudio({
           };
           return { scene: input.scene, ...window.fakePov };
         }
+        if (op === 'pov-preview') {
+          if (window.fakePov?.on) window.fakePov = { ...window.fakePov, preview: !!input.enabled };
+          return { on: !!window.fakePov?.on, preview: !!(window.fakePov?.on && input.enabled) };
+        }
         if (op === 'pov-off') {
           window.fakePov = { on: false };
           return { on: false, removed: [] };

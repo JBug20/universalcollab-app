@@ -21,6 +21,8 @@
       };
     const fps = st.fps ? `, ${st.fps} fps` : '';
     let text = `On: while you stream, "${st.scene}" goes to the relay at ${st.width}×${st.height}${fps} (${st.bitrate} kb/s) for collaborators' POV boxes.`;
+    if (st.preview && !live?.broadcast)
+      text += ' Preview is on: it is sent now too, so collaborators can watch it before you go live.';
     let bad = false;
     if (live?.broadcast)
       if (live.povFeed) text += ' The relay is receiving it.';
@@ -46,7 +48,7 @@
     const $ = id => document.getElementById(id);
     if (!bridge?.obs || !$('obsPovBox')) return;
     const call = (op, input = {}) => bridge.obs(op, { ...input, serverKey: selected()?.key });
-    let pref = { height: 720, fps: 30, scene: '', auto: true, off: false };
+    let pref = { height: 720, fps: 30, scene: '', auto: true, off: false, preview: false };
     try {
       pref = { ...pref, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
     } catch {}
@@ -139,6 +141,38 @@
       pref.fps = Number($('obsPovFps').value);
       save();
     };
+    // Preview before going live (a toggle): while on and connected to a relay, OBS sends the POV feed whenever it
+    // runs, not only while streaming, so collaborators can watch it (relay: pov-preview.mp4). Off, or away from
+    // the relay: only while streaming again.
+    $('obsPovPreview').checked = pref.preview === true;
+    let previewSent = '';
+    const previewWanted = () => !!(pref.preview && connected && selected()?.key && window.obsConnected);
+    async function syncPreview(force) {
+      if (!window.obsConnected || busy) return;
+      const want = previewWanted();
+      const key = want + '|' + (want ? selected().key : '');
+      if (!force && key === previewSent) return;
+      previewSent = key;
+      try {
+        const r = await call('pov-preview', { enabled: want });
+        if (r?.on && status) status = { ...status, preview: r.preview };
+        paint();
+      } catch {
+        previewSent = '';
+      }
+    }
+    $('obsPovPreview').onchange = () => {
+      pref.preview = $('obsPovPreview').checked;
+      save();
+      note(
+        pref.preview
+          ? 'POV preview on: while you are connected to the relay, collaborators can watch your POV feed before you go live.'
+          : 'POV preview off: your POV feed is only sent while you stream.'
+      );
+      void syncPreview(true);
+    };
+    setInterval(() => void syncPreview(false), 2000);
+    window.addEventListener('obs-connection', () => (previewSent = ''));
     $('obsPovAuto').checked = pref.auto !== false;
     $('obsPovAuto').onchange = () => {
       pref.auto = $('obsPovAuto').checked;
@@ -161,7 +195,13 @@
       try {
         const st = await call('pov-status');
         if (!st.scenes?.includes(pref.scene)) return;
-        const r = await call('pov-setup', { scene: pref.scene, height: pref.height, fps: pref.fps });
+        const r = await call('pov-setup', {
+          scene: pref.scene,
+          height: pref.height,
+          fps: pref.fps,
+          preview: previewWanted()
+        });
+        previewSent = '';
         note(
           `POV feed ready: collaborators will see "${r.scene}" (${r.width}×${r.height}, ${r.fps} fps) while you stream.`
         );
@@ -199,7 +239,8 @@
           off: false
         };
         save();
-        const r = await call('pov-setup', pref);
+        const r = await call('pov-setup', { ...pref, preview: previewWanted() });
+        previewSent = '';
         note(`POV feed set up: "${r.scene}" at ${r.width}×${r.height}, ${r.fps} fps, while you stream.`);
       });
     $('obsPovOff').onclick = () =>

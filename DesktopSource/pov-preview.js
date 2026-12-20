@@ -1,0 +1,192 @@
+'use strict';
+// Collaborators' POV (1.2.0): watch a collaborator's POV feed before either of you goes live. They turn on "Let
+// collaborators preview my POV when I'm not live" (pov-feed.js); the relay then lists them in status.povPreviews
+// for people allowed to show their video, and serves the feed muted as MP4 (relay: /api/v3/pov-preview.mp4).
+// Tools → Going live → Collaborators' POV, or Preview POV in the Collab menu.
+(async () => {
+  await window.portalReady;
+  if (!window.workspaceUI) await new Promise(r => window.addEventListener('studio-ready', r, { once: true }));
+  const api = window.relayDesktop?.relayVideo;
+  if (!api) return;
+  const $ = id => document.getElementById(id);
+  const el = (tag, text, cls) => {
+    const n = document.createElement(tag);
+    if (text) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  };
+  const btn = (text, fn) => {
+    const b = el('button', text);
+    b.type = 'button';
+    b.onclick = fn;
+    return b;
+  };
+
+  const dialog = el('dialog', null, 'pov-preview-window');
+  dialog.id = 'povPreviewWindow';
+  dialog.setAttribute('aria-label', "Collaborators' POV");
+  const heading = el('h2', "Collaborators' POV");
+  const intro = el(
+    'p',
+    'See a collaborator\'s POV before going live. They turn it on in Settings → OBS → POV feed → "Let collaborators preview my POV when I\'m not live".',
+    'hint'
+  );
+  const list = el('div', null, 'pov-preview-list');
+  list.id = 'povPreviewList';
+  const stage = el('div', null, 'pov-preview-stage');
+  const video = el('video');
+  video.id = 'povPreviewVideo';
+  video.muted = true;
+  video.autoplay = true;
+  video.playsInline = true;
+  video.disablePictureInPicture = true;
+  video.hidden = true;
+  video.setAttribute('aria-label', "Collaborator's POV");
+  stage.append(video);
+  const status = el('p', '', 'hint');
+  status.id = 'povPreviewStatus';
+  status.setAttribute('role', 'status');
+  const stopButton = btn('Stop preview', () => stop('Preview stopped.'));
+  stopButton.hidden = true;
+  dialog.append(heading, intro, list, stage, status, stopButton);
+  document.body.append(dialog);
+
+  const available = () => {
+    const ids = connected && Array.isArray(view?.status?.povPreviews) ? view.status.povPreviews : [];
+    return ids.filter(id => typeof id === 'string');
+  };
+  const nameOf = id => view?.peers?.find(p => p.id === id)?.displayName || id;
+  let watching = '',
+    generation = 0,
+    lastProgress = 0,
+    lastTime = -1;
+
+  function stop(text) {
+    generation++;
+    watching = '';
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    video.hidden = true;
+    stopButton.hidden = true;
+    void api({ op: 'pov-stop' });
+    if (text !== undefined) status.textContent = text;
+    paintList();
+  }
+  async function watch(id) {
+    if (!profile?.token) return;
+    stop();
+    const ticket = generation;
+    watching = id;
+    status.textContent = `Connecting to ${nameOf(id)}'s POV…`;
+    stopButton.hidden = false;
+    paintList();
+    const r = await api({
+      op: 'pov-start',
+      address: profile.address,
+      token: profile.id + ':' + profile.token,
+      user: id
+    }).catch(() => null);
+    if (ticket !== generation) return;
+    if (!r?.ok) return stop(`${nameOf(id)}'s POV could not be shown.`);
+    video.hidden = false;
+    video.src = r.url;
+    lastProgress = Date.now();
+    video.play().catch(() => {});
+  }
+  video.onplaying = () => {
+    if (watching) status.textContent = `${nameOf(watching)}'s POV · muted · a few seconds behind.`;
+  };
+  video.onerror = () => {
+    if (watching) stop(`${nameOf(watching)}'s POV stopped. They may have turned preview off.`);
+  };
+  video.onended = video.onerror;
+
+  let signature = '';
+  function paintList(force) {
+    const ids = available();
+    const supported = 'povPreviews' in (view?.status || {});
+    const sig = JSON.stringify([connected, supported, ids, watching, !!profile?.token, ids.map(nameOf)]);
+    if (!force && sig === signature) return;
+    signature = sig;
+    list.replaceChildren();
+    if (!connected) {
+      list.append(el('p', 'Connect to a relay to see collaborators’ POV.', 'hint'));
+      return;
+    }
+    if (!ids.length) {
+      list.append(
+        el(
+          'p',
+          !supported
+            ? 'This relay needs the 1.2.0-preview.3 server update for POV previews.'
+            : 'No collaborator is sharing a POV preview right now.',
+          'hint'
+        )
+      );
+      return;
+    }
+    for (const id of ids) {
+      const row = el('div', null, 'pov-preview-row');
+      const b = btn(watching === id ? 'Showing' : 'Preview POV', () => void watch(id));
+      b.disabled = watching === id;
+      b.setAttribute('aria-label', 'Preview POV of ' + nameOf(id));
+      row.append(el('strong', nameOf(id)), b);
+      list.append(row);
+    }
+  }
+
+  // Keep it current while open: stop when the person stops sharing, and when the window closes.
+  setInterval(() => {
+    if (!dialog.open) {
+      if (watching) stop('');
+      return;
+    }
+    paintList();
+    if (watching && !available().includes(watching))
+      return stop(`${nameOf(watching)} is no longer sharing a POV preview.`);
+    if (watching && !video.hidden) {
+      if (video.currentTime !== lastTime) {
+        lastTime = video.currentTime;
+        lastProgress = Date.now();
+      } else if (Date.now() - lastProgress > 12000) {
+        const id = watching;
+        status.textContent = 'Preview stalled. Reconnecting…';
+        void watch(id);
+      }
+    }
+  }, 1000);
+  dialog.addEventListener('close', () => {
+    if (watching) stop('');
+  });
+  window.addEventListener('relay-state', () => {
+    if (!connected && watching) stop('Disconnected from the relay.');
+    if (dialog.open) paintList();
+  });
+
+  window.openPovPreview = id => {
+    if (!dialog.open) dialog.show();
+    paintList(true);
+    if (typeof id === 'string' && available().includes(id)) void watch(id);
+  };
+
+  // Collab menu: a Preview POV button for each collaborator sharing one.
+  const collabBox = el('div', null, 'pov-preview-collab');
+  collabBox.id = 'povPreviewCollab';
+  $('mutualPeople')?.before(collabBox);
+  let collabSig = '';
+  setInterval(() => {
+    const ids = available();
+    const sig = JSON.stringify([ids, ids.map(nameOf)]);
+    if (sig === collabSig) return;
+    collabSig = sig;
+    collabBox.replaceChildren(
+      ...ids.map(id => {
+        const b = btn(`Preview ${nameOf(id)}'s POV`, () => window.openPovPreview(id));
+        b.className = 'pov-preview-open';
+        return b;
+      })
+    );
+    collabBox.hidden = !ids.length;
+  }, 1000);
+})().catch(() => {});

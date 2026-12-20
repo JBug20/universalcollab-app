@@ -2315,3 +2315,30 @@ dialog.tool-search[open] {
 .dock-divider:focus {
   background: #aa7bda;
 }
+/* Collaborators' POV (pov-preview.js): who is sharing, and their POV feed. */
+.pov-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+.pov-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pov-preview-stage video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 6px;
+  object-fit: contain;
+}
+.pov-preview-collab {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}

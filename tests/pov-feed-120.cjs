@@ -164,6 +164,17 @@ const relay = { server: 'rtmp://174.0.0.1:1935/live/wolf', key: 'K'.repeat(32) }
   assert.equal(r.height, 720, 'unknown sizes fall back to 720p');
   r = await c.handle('pov-setup', { ...relay, scene: 'Just chatting', height: 540, fps: 30 });
   assert.deepEqual([r.width, r.height, r.bitrate], [960, 540, 1500]);
+  // Preview before going live: sent always, not only while streaming; still on. Off again: only while streaming.
+  assert.equal((await c.handle('pov-status')).preview, false);
+  assert.deepEqual(await c.handle('pov-preview', { enabled: true }), { on: true, preview: true });
+  assert.equal(o.filters.get('Just chatting').filterSettings.stream_mode, 1);
+  st = await c.handle('pov-status');
+  assert.deepEqual([st.on, st.preview, st.height], [true, true, 540]);
+  await c.handle('pov-preview', { enabled: false });
+  assert.equal(o.filters.get('Just chatting').filterSettings.stream_mode, 2);
+  assert.equal((await c.handle('pov-status')).preview, false);
+  r = await c.handle('pov-setup', { ...relay, scene: 'Just chatting', height: 540, fps: 30, preview: true });
+  assert.equal(o.filters.get('Just chatting').filterSettings.stream_mode, 1, 'set up with preview on');
   // Off: the filter is removed.
   assert.deepEqual(await c.handle('pov-off'), { on: false, removed: ['Just chatting'] });
   assert.equal(o.filters.size, 0);

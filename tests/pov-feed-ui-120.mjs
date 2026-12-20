@@ -146,6 +146,36 @@ try {
   await page.evaluate(() => (connected = true));
   await page.waitForTimeout(4500);
   assert.equal(await setups(), before + 1, 'not after Turn off');
+  // Preview before going live (a toggle, off by default): sent always while connected to the relay; only while
+  // streaming when turned off or away from the relay. Set up with it on: set up that way.
+  const previews = () =>
+    page.evaluate(() => calls.filter(c => c.obs === 'pov-preview').map(c => c.input.enabled));
+  assert.equal(await page.locator('#obsPovPreview').isChecked(), false, 'off by default');
+  await page.locator('#obsPovOn').click();
+  await page.waitForFunction(() => /^On:/.test(document.getElementById('obsPovInfo').textContent));
+  assert.equal(
+    await page.evaluate(() => calls.filter(c => c.obs === 'pov-setup').at(-1).input.preview),
+    false
+  );
+  const n0 = (await previews()).length;
+  await page.locator('#obsPovPreview').check();
+  await page.waitForFunction(n => calls.filter(c => c.obs === 'pov-preview').length > n, n0);
+  assert.equal((await previews()).at(-1), true);
+  await page.waitForFunction(() => /Preview is on/.test(document.getElementById('obsPovInfo').textContent));
+  await page.evaluate(() => (connected = false));
+  await page.waitForFunction(() => calls.filter(c => c.obs === 'pov-preview').at(-1).input.enabled === false);
+  await page.evaluate(() => (connected = true));
+  await page.waitForFunction(() => calls.filter(c => c.obs === 'pov-preview').at(-1).input.enabled === true);
+  await page.locator('#obsPovOn').click();
+  await page.waitForFunction(() => calls.filter(c => c.obs === 'pov-setup').at(-1).input.preview === true);
+  await page.locator('#obsPovPreview').uncheck();
+  await page.waitForFunction(() => calls.filter(c => c.obs === 'pov-preview').at(-1).input.enabled === false);
+  await page.waitForFunction(() => !/Preview is on/.test(document.getElementById('obsPovInfo').textContent));
+  assert.equal(
+    await page.evaluate(() => JSON.parse(localStorage.getItem('uc-pov-feed')).preview),
+    false,
+    'remembered'
+  );
   assert.deepEqual(errors, []);
   console.log(
     'PASS POV feed settings: POV scene without the model, 1080p, relay receiving, off, automatic start on connect.'
