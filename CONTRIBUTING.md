@@ -2,21 +2,25 @@
 
 ## Who works where
 
+JBug20 and Lovelesswolf have full control of this project and are equals. Both can push to any branch, work on any repository (the app, the relay and `universalcollab-obs-plugin`), and merge and release changes. Their Claude sessions have the same access as the person they work for.
+
 | Branch | Who may push | Rule |
 |---|---|---|
-| `main` | JBug20 only | Must always build and pass tests. Other work arrives by pull request, which JBug20 reviews and merges. |
-| `experimental` | Lovelesswolf and his Claude only | Free to try things. It's fine if it breaks. Nobody else pushes here. |
+| `main` | JBug20 and Lovelesswolf | Must always build and pass tests (`npm test`). Pushing straight to `main` is fine; a pull request is optional. |
+| `experimental` | JBug20 and Lovelesswolf | Free to try things. It's fine if it breaks. |
 
-- Lovelesswolf works on this app repo only. He does not work on `universalcollab-obs-plugin`.
 - The relay (`universalcollab-relay`) is private. Its code and builds never go on GitHub from this work (see "Relay builds").
+- Secrets are never committed: no tokens, stream keys, passwords, OAuth secrets or signing keys.
 
 ## Moving experimental work into main
 
-1. Lovelesswolf opens a pull request from `experimental` into `main` on GitHub.
-2. He describes what changed and how he tested it.
-3. JBug20 reviews it and merges it.
+Either person can bring `experimental` work into `main`, by pull request or by merging directly. Before it lands:
 
-To keep `experimental` from drifting too far, Lovelesswolf updates it from `main` regularly:
+1. Describe what changed and how it was tested.
+2. Run `npm test` on the merged result.
+3. Leave `main` working.
+
+To keep the two from drifting apart, update `experimental` from `main` now and then:
 
 ```
 git checkout experimental
@@ -25,25 +29,22 @@ git merge origin/main
 git push origin experimental
 ```
 
-## Rules for Lovelesswolf's Claude
+## Rules for Claude
 
-When Claude (or any AI assistant) works for Lovelesswolf:
+Claude (or any AI assistant) works for whoever is asking, with that person's access:
 
-1. Push only to `experimental`, with exactly `git push origin experimental`.
-2. Never push, merge or force-push to `main` or any other branch, and never push to any other repository. To get work into `main`, open a pull request and leave the merge to JBug20.
-3. Start each session from the latest `experimental` (`git fetch origin`, `git checkout experimental`, `git pull origin experimental`).
-4. Run `npm test` before pushing and report any failures. If a push is rejected, stop and say so. Never force-push.
-5. Never work on `universalcollab-obs-plugin`.
-6. Relay and release files are handed to Lovelesswolf directly as files, never uploaded to GitHub (see below).
-7. If something seems to need a change on `main`, describe it instead of making it.
+1. Push to `main`, `experimental` or another branch as the task needs. Start from the latest version of the branch (`git fetch origin`, then check out and pull it).
+2. Run `npm test` before pushing to `main` and report any failures. If a push is rejected, stop and say so. Never force-push `main`.
+3. Relay and release files are handed over directly as files, never uploaded to GitHub (see below).
+4. Never commit secrets (see above).
 
 ## Feature issues
 
-Every new feature added to `experimental` gets its own new issue in [JBug20/universalcollab-app](https://github.com/JBug20/universalcollab-app/issues), so JBug20 can track it on the project board and decide what moves to `main`. Lovelesswolf's Claude does this as part of the work:
+Every new feature added to `experimental` gets its own issue in [JBug20/universalcollab-app](https://github.com/JBug20/universalcollab-app/issues), so it can be tracked on the project board and the team can decide what moves to `main`. Claude does this as part of the work:
 
 1. **When:** after the feature is committed and pushed to `experimental`. One issue per new feature, not per commit.
 2. **Title:** `<Feature name> (in experimental)`, e.g. `Studio Mode (in experimental)`.
-3. **New issues only:** never edit, rename, relabel or close existing issues. JBug20 manages those and moves the cards on the board.
+3. **One issue per feature:** when the work lands on `main`, close the issue or tell the other person so the card can be moved on the board.
 4. **Body**, in this layout:
 
 ```
