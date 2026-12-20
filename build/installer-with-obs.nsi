@@ -25,6 +25,9 @@ VIAddVersionKey "LegalCopyright" "MIT License; OBS Studio is GPL software"
 !define MUI_WELCOMEPAGE_TEXT "This installs UniversalCollab with OBS Studio ${OBSVERSION} included.$\r$\n$\r$\nOBS does not need to be downloaded separately: UniversalCollab sets it up, starts it in the system tray and closes it for you. Your own OBS installation (if any) is not changed.$\r$\n$\r$\nIncludes Stream Assist, Studio Mode and automatic app updates. Your settings are kept.$\r$\n$\r$\nClose UniversalCollab before continuing."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
+!ifdef AITUM_INSTALLER
+!insertmacro MUI_PAGE_COMPONENTS
+!endif
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\StreamRelay.exe"
 !define MUI_FINISHPAGE_TEXT "Installed. Open UniversalCollab Private from the Start menu.$\r$\n$\r$\nNew users: the included OBS is used automatically. If you already used your own OBS: Settings > OBS > OBS connection settings > OBS to use > OBS included with UniversalCollab.$\r$\n$\r$\nOBS Studio is GPL software; see OBS-STUDIO-NOTICE.txt in the install folder."
@@ -49,7 +52,8 @@ FunctionEnd
 !insertmacro WaitForAppClosed ""
 !insertmacro WaitForAppClosed "un."
 
-Section
+Section "UniversalCollab with OBS Studio" SecMain
+  SectionIn RO
   SetShellVarContext current
   Call WaitForAppClosed
   SetOutPath "$INSTDIR"
@@ -70,6 +74,22 @@ Section
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
 SectionEnd
+
+!ifdef AITUM_INSTALLER
+; Aitum Vertical (optional): Aitum's own installer, put into the included OBS. If it cannot be installed, the rest of
+; UniversalCollab is unaffected; Settings > OBS > Vertical recording says how to add it by hand.
+Section "Aitum Vertical for the included OBS (9:16 vertical recording)" SecAitum
+  SetShellVarContext current
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\aitum-vertical-setup.exe" "${AITUM_INSTALLER}"
+  DetailPrint "Installing Aitum Vertical into $INSTDIR\obs-studio..."
+  ExecWait '"$PLUGINSDIR\aitum-vertical-setup.exe" /SILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR="$INSTDIR\obs-studio"' $0
+  ${If} $0 != 0
+    DetailPrint "Aitum Vertical was not installed (code $0)."
+    MessageBox MB_OK|MB_ICONINFORMATION "Aitum Vertical could not be installed (code $0). UniversalCollab works without it; vertical recording needs it. You can install it yourself later into $INSTDIR\obs-studio."
+  ${EndIf}
+SectionEnd
+!endif
 
 Section "Uninstall"
   SetShellVarContext current

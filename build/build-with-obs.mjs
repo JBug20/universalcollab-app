@@ -146,6 +146,25 @@ const aitumVerticalFiles = aitumVertical
       page: 'https://obsproject.com/forum/resources/aitum-vertical.1715/'
     })
   : 0;
+// --aitum-installer: Aitum's own Windows installer (official .exe), when only that is to hand. The setup offers it as
+// an optional step and runs it for the included OBS (Inno Setup /DIR=<install folder>\obs-studio). Not copied into
+// the install folder.
+const aitumInstaller = arg('aitum-installer') && path.resolve(arg('aitum-installer'));
+if (aitumInstaller) {
+  if (aitumVertical) fail('Give --aitum-vertical or --aitum-installer, not both.');
+  const head = Buffer.alloc(2);
+  const fd = fs.openSync(aitumInstaller, 'r');
+  fs.readSync(fd, head, 0, 2, 0);
+  fs.closeSync(fd);
+  if (head.toString('latin1') !== 'MZ' || !/inno setup/i.test(fs.readFileSync(aitumInstaller).toString('latin1')))
+    fail('--aitum-installer must be the official Aitum Vertical Windows installer (.exe).');
+  fs.appendFileSync(
+    path.join(stage, 'OBS-STUDIO-NOTICE.txt'),
+    '\r\n\r\nAitum Vertical (by Aitum) can be installed by this setup from its official installer, for Settings > OBS > ' +
+      'Vertical recording. It is licensed under the GNU General Public License, version 2. ' +
+      'Source code: https://github.com/Aitum/obs-vertical-canvas\r\n'
+  );
+}
 const app = path.join(stage, 'resources/app'),
   source = path.join(repo, 'DesktopSource');
 for (const f of appFiles(source)) link(path.join(source, f), path.join(app, f));
@@ -194,6 +213,7 @@ const r = spawnSync(
     `-DOUTFILE=${outFile}`,
     `-DOBSVERSION=${obsVersion || 'Studio'}`,
     `-DUNINSTALL_LIST=${list}`,
+    ...(aitumInstaller ? [`-DAITUM_INSTALLER=${aitumInstaller}`] : []),
     path.join(repo, 'build/installer-with-obs.nsi')
   ],
   { stdio: 'inherit' }
