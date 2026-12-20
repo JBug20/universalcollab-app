@@ -244,6 +244,22 @@
   }
   if (layout) new MutationObserver(() => placeBoxes()).observe(layout, { childList: true });
   setInterval(placeBoxes, 1000);
+
+  // As little delay as possible: a POV video that falls behind the newest video it has catches up (a jump when
+  // well behind, slightly faster playback when a little behind).
+  function liveEdge(v) {
+    const b = v.buffered;
+    if (!b.length || v.paused) return;
+    const end = b.end(b.length - 1),
+      behind = end - v.currentTime;
+    if (behind > 1.2) v.currentTime = Math.max(b.start(b.length - 1), end - 0.25);
+    else v.playbackRate = behind > 0.5 ? 1.08 : 1;
+  }
+  setInterval(() => {
+    if (watching && !video.hidden) liveEdge(video);
+    for (const entry of boxVideos.values()) if (entry.started) liveEdge(entry.video);
+  }, 500);
+
   window.addEventListener('relay-state', placeBoxes);
 
   // Collab menu: a Preview POV button for each collaborator sharing one.

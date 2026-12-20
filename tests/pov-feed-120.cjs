@@ -136,6 +136,7 @@ const relay = { server: 'rtmp://174.0.0.1:1935/live/wolf', key: 'K'.repeat(32) }
     [2, 0, relay.server, relay.key + '/pov'],
     'streams while OBS streams, never records'
   );
+  assert.equal(f.filterSettings.keyint_sec, 1, 'a keyframe every second: boxes start sooner');
   assert.deepEqual(
     [
       f.filterSettings.scale,

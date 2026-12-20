@@ -517,7 +517,8 @@ class OBSControls {
       encoder,
       rate_control: 'CBR',
       bitrate: POV_SIZES[height][fps === 60 ? 1 : 0],
-      keyint_sec: 2,
+      // A keyframe every second: POV boxes and previews start (and recover) sooner.
+      keyint_sec: 1,
       scale: true,
       width,
       height,
@@ -590,7 +591,9 @@ class OBSControls {
           is_local_file: false,
           input: b.url,
           reconnect_delay_sec: 2,
-          buffering_mb: 2,
+          // As little delay as possible: no network buffer, FFmpeg not reading ahead.
+          buffering_mb: 0,
+          ffmpeg_options: 'fflags=nobuffer flags=low_delay',
           restart_on_activate: false,
           close_when_inactive: false,
           clear_on_media_end: false,

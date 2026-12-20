@@ -101,6 +101,7 @@ function fakeOBS() {
   assert.equal(created.inputKind, 'ffmpeg_source');
   assert.equal(created.inputSettings.is_local_file, false);
   assert.equal(created.inputSettings.input, url);
+  assert.equal(created.inputSettings.buffering_mb, 0, 'no network buffer: as little delay as possible');
   assert(
     o.calls.some(([t, d]) => t === 'SetInputMute' && d.inputMuted === true),
     'muted: video only'
