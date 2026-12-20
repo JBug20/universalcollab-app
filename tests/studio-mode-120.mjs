@@ -89,6 +89,13 @@ try {
   await page.evaluate(() => (window.obsStudio = { enabled: true, preview: 'Main' }));
   await page.waitForFunction(() => window.studioMode.enabled, null, { timeout: 15000 });
 
+  // Chromium's harmless ResizeObserver notice is not shown as an app problem.
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.' })
+    )
+  );
+  assert.equal(await page.locator('#bootStatus').isHidden(), true);
   assert.deepEqual(errors, []);
   console.log('PASS Studio Mode: Preview/Program, Transition, OBS preview scene and following OBS.');
 } finally {

@@ -103,11 +103,23 @@ try {
     /no main window yet\. Use Settings → OBS → Reset OBS window position/
   );
   assert.equal(await says({ how: 'no-obs' }), 'OBS is not running.');
-  // Connected: cleared.
-  await page.evaluate(() => (window.obsBlocked = false));
+  // Connected another way (Connect, not the background retry), with a slow diagnosis still running: cleared, and
+  // the late diagnosis does not bring it back.
+  await page.evaluate(() => {
+    const real = window.relayDesktop.obs;
+    window.relayDesktop.obs = async (op, input = {}) => {
+      if (op === 'obs-diagnose') await new Promise(r => setTimeout(r, 1500));
+      return real(op, input);
+    };
+    window.obsBlocked = false;
+    return window.connectOBSAutomatically();
+  });
   await page.waitForFunction(() => window.obsConnected === true, null, { timeout: 15000 });
   await page.waitForFunction(() => document.getElementById('obsStuck').hidden);
   await page.waitForFunction(() => document.getElementById('notice').textContent === 'OBS connected.');
+  await page.waitForTimeout(2500);
+  assert.equal(await page.locator('#obsStuck').isHidden(), true, 'a late diagnosis does not show it again');
+  assert.doesNotMatch(await page.locator('#obsFeedback').textContent(), /cannot reach/);
   assert.deepEqual(errors, []);
   console.log(
     'PASS OBS not accepting connections: reason after 20 seconds, Restart / Show OBS, cleared when it connects.'

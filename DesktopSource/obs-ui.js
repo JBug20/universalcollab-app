@@ -462,7 +462,7 @@
     if (!value) {
       window.obsOutputs = null;
       window.studioMode?.obsLost();
-    }
+    } else window.obsStuckClear?.();
     $('obsConnectionIndicator').textContent = value
       ? 'OBS: Connected'
       : retryPaused
@@ -1761,7 +1761,8 @@
   async function explainStuck() {
     stuckAt = Date.now();
     let d = await call('obs-diagnose', { bundled: useBundled() }).catch(() => null);
-    if (!d?.running) return false;
+    // OBS connected while this was being worked out: nothing to explain.
+    if (!d?.running || online) return false;
     if (!d.text) d = { ...d, text: STUCK, actions: [] };
     const text = node('p', d.text);
     const row = node('div');
@@ -1805,6 +1806,15 @@
     }
     return true;
   }
+  // However OBS comes back (a retry, Connect, the included OBS starting), the "cannot reach" help goes away.
+  window.obsStuckClear = () => {
+    failedSince = 0;
+    if (stuckText && $('notice')?.textContent === stuckText) note('OBS connected.');
+    if (stuckText && status.textContent === stuckText) say('OBS connected.');
+    stuckShown = false;
+    stuckText = '';
+    stuckBox.hidden = true;
+  };
   async function retry() {
     if (!bridge?.obs || online || retrying || working || !paired || !autoRetry || retryPaused) return;
     retrying = true;

@@ -1,6 +1,8 @@
 'use strict';
 window.appStartupErrors = [];
 window.addEventListener('error', e => {
+  // Chromium's ResizeObserver notice (a resize caused another resize; it catches up next frame) is not a problem.
+  if (/^ResizeObserver loop/.test(e.message || '')) return;
   window.appStartupErrors.push(e.message);
   const message = document.getElementById('bootMessage');
   if (message) {
