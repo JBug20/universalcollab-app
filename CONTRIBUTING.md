@@ -35,7 +35,7 @@ Claude (or any AI assistant) works for whoever is asking, with that person's acc
 
 1. Push to `main`, `experimental` or another branch as the task needs. Start from the latest version of the branch (`git fetch origin`, then check out and pull it).
 2. Run `npm test` before pushing to `main` and report any failures. If a push is rejected, stop and say so. Never force-push `main`.
-3. Relay and release files are handed over directly as files, never uploaded to GitHub (see below).
+3. Relay files and Windows/Linux builds are handed over directly as files, never uploaded to GitHub (see below). Signed app updates may be published as GitHub releases (see "App updates").
 4. Never commit secrets (see above).
 
 ## Feature issues
@@ -126,7 +126,7 @@ An app update replaces the app files only. It must be signed:
 - Release builds get the public key through `--public-key`. The repo's `release-update.json` keeps `publicKey` blank. Without a key, the app only says that a new version exists.
 - `node build/make-app-update.mjs --key <update-signing-key.pem> --out <folder>` makes `UniversalCollab-app-<version>.zip`, `update-manifest.json` and `update-manifest.json.sig` from `DesktopSource`.
 
-To publish an update, JBug20 attaches those three files to a GitHub release tagged with the version, e.g. `1.2.0-preview.3`. Mark it as a pre-release for preview versions. The zip never contains `release-oauth.json`, `release-update.json`, the relay release or compiled programs, so installs keep their own copies.
+To publish an update, JBug20, Lovelesswolf or a Claude session working for either attaches those three files to a GitHub release tagged with the version, e.g. `1.2.0-preview.3`, after `npm test` passes. Mark it as a pre-release for preview versions. Only these three files go on the release: never the signing key, installers, Linux builds or relay files. The zip never contains `release-oauth.json`, `release-update.json`, the relay release or compiled programs, so installs keep their own copies.
 
 Updates are installed when the app closes. If the new version fails to load, the previous files are put back. A version that needs a new Electron or OBS is released with the full installer and no app update files; the app then links to the release page.
 
