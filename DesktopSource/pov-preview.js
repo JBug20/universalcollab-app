@@ -1,6 +1,6 @@
 'use strict';
 // Collaborators' POV (1.2.0): watch a collaborator's POV feed before either of you goes live. They turn on "Let
-// collaborators preview my POV when I'm not live" (pov-feed.js); the relay then lists them in status.povPreviews
+// "Send my POV to the relay when I'm not live" (pov-feed.js); the relay then lists them in status.povPreviews
 // for people allowed to show their video, and serves the feed muted as MP4 (relay: /api/v3/pov-preview.mp4).
 // Tools → Going live → Collaborators' POV, or Preview POV in the Collab menu.
 (async () => {
@@ -28,7 +28,7 @@
   const heading = el('h2', "Collaborators' POV");
   const intro = el(
     'p',
-    'See a collaborator\'s POV before going live. They turn it on in Settings → OBS → POV feed → "Let collaborators preview my POV when I\'m not live".',
+    'See a collaborator\'s POV before going live. They turn it on in Settings → OBS → POV feed → "Send my POV to the relay when I\'m not live".',
     'hint'
   );
   const list = el('div', null, 'pov-preview-list');
@@ -106,7 +106,19 @@
   function paintList(force) {
     const ids = available();
     const supported = 'povPreviews' in (view?.status || {});
-    const sig = JSON.stringify([connected, supported, ids, watching, !!profile?.token, ids.map(nameOf)]);
+    // Sending a POV, but you may not show their video: Collab is not active between you (relay 1.2.0-preview.6).
+    const needsCollab = (
+      connected && Array.isArray(view?.status?.povNeedsCollab) ? view.status.povNeedsCollab : []
+    ).filter(id => typeof id === 'string' && !ids.includes(id));
+    const sig = JSON.stringify([
+      connected,
+      supported,
+      ids,
+      needsCollab,
+      watching,
+      !!profile?.token,
+      ids.map(nameOf)
+    ]);
     if (!force && sig === signature) return;
     signature = sig;
     list.replaceChildren();
@@ -114,7 +126,16 @@
       list.append(el('p', 'Connect to a relay to see collaborators’ POV.', 'hint'));
       return;
     }
+    for (const id of needsCollab)
+      list.append(
+        el(
+          'p',
+          `${nameOf(id)} is sending a POV, but Collab is not active between you, so it cannot be shown. Start Collab with ${nameOf(id)} (Collab button).`,
+          'hint bad'
+        )
+      );
     if (!ids.length) {
+      if (needsCollab.length) return;
       list.append(
         el(
           'p',

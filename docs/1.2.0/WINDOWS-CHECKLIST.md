@@ -61,11 +61,12 @@ You need:
 ## 2d2. Collaborators' POV before going live (needs relay 1.2.0-preview.3, app 1.2.0-preview.59 on both PCs)
 
 - [ ] Install relay 1.2.0-preview.3 (UniversalCollab-ServerUpdate-1.2.0-preview.3.zip). Its first console line says UNIVERSALCOLLAB 1.2.0-preview.3; the panel's Stop button stops it.
-- [ ] Person A: Settings → OBS → POV feed set up, then tick "Let collaborators preview my POV when I'm not live" (off by default). The settings say "Preview is on". OBS → the POV scene → Filters → UniversalCollab POV feed → Stream mode: Always.
+- [ ] Person A: Settings → OBS → POV feed set up, then tick "Send my POV to the relay when I'm not live" (off by default). The settings say "Sending when not live is on". OBS → the POV scene → Filters → UniversalCollab POV feed → Stream mode: Always.
 - [ ] Person B (with Collab active with A): Tools → Going live → Collaborators' POV lists A; the Collab menu shows "Preview A's POV". Preview POV shows A's POV (no model), muted, within a few seconds, with neither person live.
 - [ ] A unticks the box: within a few seconds B's preview stops ("no longer sharing"), and A's OBS filter is back to Stream mode: Streaming.
 - [ ] A disconnects from the relay with the box ticked: OBS's filter goes back to Streaming; reconnecting turns it back to Always.
 - [ ] Someone without Collab with A cannot see A in the list.
+- [ ] B streams while A only plays (UniversalCollab and OBS open, box ticked, not streaming): A's box shows A's POV on B's stream.
 
 ## 2d3. Collaborators' POV boxes in recordings (needs relay 1.2.0-preview.4, app 1.2.0-preview.61)
 

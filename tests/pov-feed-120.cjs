@@ -238,6 +238,18 @@ const relay = { server: 'rtmp://174.0.0.1:1935/live/wolf', key: 'K'.repeat(32) }
   );
   assert.match(P.describe(on, { broadcast: true, povFeed: true }).text, /The relay is receiving it/);
   assert.match(P.describe(on, { broadcast: true, povFeed: false, seconds: 5 }).text, /Waiting/);
+  // Sending while not live (connected to a relay): whether the relay receives it, too.
+  const pre = { ...on, preview: true };
+  assert.match(P.describe(pre, { connected: true, povFeed: true }).text, /The relay is receiving it/);
+  assert.match(P.describe(pre, { connected: true, povFeed: false, seconds: 5 }).text, /Waiting/);
+  const notYet = P.describe(pre, { connected: true, povFeed: false, seconds: 30 });
+  assert.equal(notYet.bad, true);
+  assert.match(notYet.text, /Stream mode Always/);
+  assert.doesNotMatch(
+    P.describe(pre, { connected: false }).text,
+    /receiving|Waiting/,
+    'not connected: nothing to say'
+  );
   const late = P.describe(on, { broadcast: true, povFeed: false, seconds: 30 });
   assert.match(late.text, /not receiving it: update the relay/);
   assert.equal(late.bad, true);

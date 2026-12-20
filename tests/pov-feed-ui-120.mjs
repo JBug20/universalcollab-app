@@ -163,7 +163,9 @@ try {
   await page.locator('#obsPovPreview').check();
   await page.waitForFunction(n => calls.filter(c => c.obs === 'pov-preview').length > n, n0);
   assert.equal((await previews()).at(-1), true);
-  await page.waitForFunction(() => /Preview is on/.test(document.getElementById('obsPovInfo').textContent));
+  await page.waitForFunction(() =>
+    /Sending when not live is on/.test(document.getElementById('obsPovInfo').textContent)
+  );
   await page.evaluate(() => (connected = false));
   await page.waitForFunction(() => calls.filter(c => c.obs === 'pov-preview').at(-1).input.enabled === false);
   await page.evaluate(() => (connected = true));
@@ -172,7 +174,9 @@ try {
   await page.waitForFunction(() => calls.filter(c => c.obs === 'pov-setup').at(-1).input.preview === true);
   await page.locator('#obsPovPreview').uncheck();
   await page.waitForFunction(() => calls.filter(c => c.obs === 'pov-preview').at(-1).input.enabled === false);
-  await page.waitForFunction(() => !/Preview is on/.test(document.getElementById('obsPovInfo').textContent));
+  await page.waitForFunction(
+    () => !/Sending when not live is on/.test(document.getElementById('obsPovInfo').textContent)
+  );
   assert.equal(
     await page.evaluate(() => JSON.parse(localStorage.getItem('uc-pov-feed')).preview),
     false,

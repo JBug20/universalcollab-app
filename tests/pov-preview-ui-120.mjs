@@ -32,6 +32,17 @@ try {
     null,
     { timeout: 15000 }
   );
+  // Cat sends a POV but Collab is not active: says so instead of "nobody".
+  await page.evaluate(() => (window.statusExtra = { povPreviews: [], povNeedsCollab: ['cat'] }));
+  await page.waitForFunction(
+    () =>
+      /cat is sending a POV, but Collab is not active/.test(
+        document.getElementById('povPreviewList').textContent
+      ),
+    null,
+    { timeout: 15000 }
+  );
+  assert.doesNotMatch(await page.locator('#povPreviewList').textContent(), /No collaborator is sharing/);
   // Bob shares: listed here and in the Collab menu.
   await page.evaluate(() => (window.statusExtra = { povPreviews: ['bob'] }));
   await page.waitForFunction(

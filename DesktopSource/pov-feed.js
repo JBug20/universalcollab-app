@@ -22,13 +22,17 @@
     const fps = st.fps ? `, ${st.fps} fps` : '';
     let text = `On: while you stream, "${st.scene}" goes to the relay at ${st.width}×${st.height}${fps} (${st.bitrate} kb/s) for collaborators' POV boxes.`;
     if (st.preview && !live?.broadcast)
-      text += ' Preview is on: it is sent now too, so collaborators can watch it before you go live.';
+      text +=
+        ' Sending when not live is on: it goes to the relay now too, so collaborators can watch it and show it on their stream while you just play.';
     let bad = false;
-    if (live?.broadcast)
+    // Live, or sending while not live and connected to a relay: say whether the relay receives it.
+    const sending = live?.broadcast || (st.preview && live?.connected);
+    if (sending)
       if (live.povFeed) text += ' The relay is receiving it.';
       else if (live.seconds >= 20) {
-        text +=
-          " The relay is not receiving it: update the relay for POV feeds, or check OBS's log for Source Record.";
+        text += live.broadcast
+          ? " The relay is not receiving it: update the relay for POV feeds, or check OBS's log for Source Record."
+          : ' The relay is not receiving it: in OBS, the POV scene\'s filter "UniversalCollab POV feed" should say Stream mode Always and be on; check OBS\'s log for Source Record, and that the relay is 1.2.0-preview.3 or newer.';
         bad = true;
       } else text += ' Waiting for the relay to receive it…';
     return { text, bad };
@@ -88,10 +92,13 @@
       $('obsPovFps').value = String(st?.on ? (st.fps >= 50 ? 60 : 30) : pref.fps);
       const s = view?.status;
       const broadcast = !!(connected && s?.broadcast);
-      if (!broadcast) liveSince = 0;
+      // Since when it should be arriving: going live, or sending while not live (connected, preview on).
+      const expected = broadcast || !!(connected && st?.on && st?.preview);
+      if (!expected) liveSince = 0;
       else if (!liveSince) liveSince = Date.now();
       const d = describe(window.obsConnected ? st : null, {
         broadcast,
+        connected: !!connected,
         povFeed: !!s?.povFeed,
         seconds: liveSince ? (Date.now() - liveSince) / 1000 : 0
       });
@@ -166,8 +173,8 @@
       save();
       note(
         pref.preview
-          ? 'POV preview on: while you are connected to the relay, collaborators can watch your POV feed before you go live.'
-          : 'POV preview off: your POV feed is only sent while you stream.'
+          ? 'Sending your POV when not live: while you are connected to the relay, collaborators can watch it and show it on their stream, even though you are not streaming.'
+          : 'Your POV feed is only sent while you stream.'
       );
       void syncPreview(true);
     };

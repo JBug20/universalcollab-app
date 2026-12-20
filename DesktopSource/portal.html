@@ -551,8 +551,9 @@
                 <p class="hint">
                   Collaborators' POV boxes normally show your whole stream, with your VTuber model and alerts.
                   A POV feed sends them a second, smaller picture of one OBS scene instead, for example your
-                  game without your model. It starts and stops with your stream. Needs Source Record in OBS
-                  and a relay updated for POV feeds.
+                  game without your model. It starts and stops with your stream, or is sent whenever you are
+                  connected if you tick the box below (so collaborators can show you on their stream while you
+                  just play). Needs Source Record in OBS and a relay updated for POV feeds.
                 </p>
                 <label>POV scene<select id="obsPovScene"></select></label>
                 <details id="obsPovMake">
@@ -580,8 +581,8 @@
                   connect to a relay</label
                 >
                 <label class="check-row"
-                  ><input id="obsPovPreview" type="checkbox" /> Let collaborators preview my POV when I'm not
-                  live</label
+                  ><input id="obsPovPreview" type="checkbox" /> Send my POV to the relay when I'm not live
+                  (collaborators can watch it and show it on their stream)</label
                 >
                 <p class="hint" id="obsPovInfo" role="status"></p>
                 <div class="record-folder-actions">
