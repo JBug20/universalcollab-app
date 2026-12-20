@@ -1,0 +1,132 @@
+:root {
+  color-scheme: dark;
+  --bg: #14151d;
+  --card: #1d1f2b;
+  --line: #343847;
+  --text: #ecebf5;
+  --muted: #a8a6b8;
+  --accent: #7454bd;
+  --good: #3ccf7e;
+  --wait: #e8b33c;
+  --bad: #ef5a68;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 16px;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    14px/1.45 system-ui,
+    'Segoe UI',
+    sans-serif;
+}
+header h1 {
+  margin: 0;
+  font-size: 18px;
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-top: 12px;
+}
+h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+h2 small {
+  font-weight: 400;
+  color: var(--muted);
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+label small {
+  color: var(--muted);
+  opacity: 0.8;
+}
+input,
+select {
+  font: inherit;
+  color: var(--text);
+  background: #11121a;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 9px;
+}
+.row {
+  display: flex;
+  gap: 10px;
+}
+.row label {
+  flex: 1;
+}
+.buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+button {
+  font: inherit;
+  color: var(--text);
+  background: #2a2d3d;
+  border: 1px solid #4a4f66;
+  border-radius: 7px;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  background: #363a50;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#povStart,
+#signIn,
+#obsConnect {
+  background: var(--accent);
+  border-color: #a184e6;
+}
+.hint {
+  color: var(--muted);
+  margin: 6px 0 0;
+}
+.hint.bad {
+  color: var(--bad);
+}
+details {
+  margin: 6px 0;
+  color: var(--muted);
+}
+summary {
+  cursor: pointer;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #555a70;
+  flex: none;
+}
+.dot[data-state='on'] {
+  background: var(--good);
+}
+.dot[data-state='wait'] {
+  background: var(--wait);
+}
+.dot[data-state='bad'] {
+  background: var(--bad);
+}

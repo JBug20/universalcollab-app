@@ -118,6 +118,19 @@ Add `--aitum-vertical <zip>` the same way to include the Aitum Vertical plugin (
 
 The installer upgrades the earlier 1.2.0 setup in place. It keeps the user's settings and the included OBS's settings. Hand it over as a file; never commit or upload it.
 
+## UniversalCollab POV (Windows)
+
+`PovApp/` is a small separate app that only sends a POV to the relay (see `PovApp/README.md`). It shares
+UniversalCollab's OBS and POV modules. `build/build-pov.mjs` builds `UniversalCollab-POV-Setup-<version>.exe` from the
+same `--base` as the "with OBS" build, using only its Electron runtime (no OBS, no UniversalCollab app, no private
+build files). It needs NSIS (`makensis`).
+
+```
+node universalcollab-app/build/build-pov.mjs --base <earlier app folder> --out <output folder>
+```
+
+Hand it over as a file; never commit or upload it. A Linux version needs the `release-runtime` Linux runtime.
+
 ## App updates
 
 Installed apps check the GitHub Releases of the repository in `DesktopSource/release-update.json` (Help → Check for updates). Automatic checks run at start and every 6 hours.

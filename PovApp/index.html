@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src http://127.0.0.1:*"
+    />
+    <title>UniversalCollab POV</title>
+    <link rel="stylesheet" href="pov-app.css" />
+  </head>
+  <body>
+    <header>
+      <h1>UniversalCollab POV</h1>
+      <p class="hint">Sends your POV to the relay. Nothing else.</p>
+    </header>
+
+    <section class="card" id="relayCard">
+      <h2><span class="dot" id="relayDot"></span>1. Relay</h2>
+      <div id="signedOut">
+        <label>Relay address<input id="address" placeholder="http://66.59.211.162:25567" /></label>
+        <label>Username<input id="username" maxlength="32" /></label>
+        <label
+          >Personal token<input id="token" type="password" autocomplete="off" />
+          <small>UniversalCollab: Settings → Relay → Personal login &amp; server address.</small></label
+        >
+        <details id="joinBox">
+          <summary>No account on this relay yet? Join with the join password</summary>
+          <label>Join password<input id="joinPassword" type="password" autocomplete="off" /></label>
+        </details>
+        <button id="signIn" type="button">Sign in</button>
+      </div>
+      <div hidden id="signedIn">
+        <p id="who"></p>
+        <button id="signOut" type="button">Sign out</button>
+      </div>
+      <p class="hint" id="relayInfo" role="status"></p>
+    </section>
+
+    <section class="card" id="obsCard">
+      <h2><span class="dot" id="obsDot"></span>2. OBS</h2>
+      <p class="hint">
+        In OBS: Tools → WebSocket Server Settings → Enable, then copy the port and password here.
+      </p>
+      <div class="row">
+        <label>Port<input id="obsPort" inputmode="numeric" value="4455" /></label>
+        <label>Password<input id="obsPassword" type="password" autocomplete="off" /></label>
+      </div>
+      <button id="obsConnect" type="button">Connect to OBS</button>
+      <p class="hint" id="obsInfo" role="status"></p>
+    </section>
+
+    <section class="card" id="povCard">
+      <h2><span class="dot" id="povDot"></span>3. Your POV</h2>
+      <label
+        >Scene to send<select id="povScene"></select>
+        <small>"Automatic" copies the scene on air without your VTuber model, alerts and chat.</small></label
+      >
+      <div class="row">
+        <label
+          >Size<select id="povSize">
+            <option value="540">960×540</option>
+            <option value="720" selected>1280×720 · recommended</option>
+            <option value="1080">1920×1080</option>
+          </select></label
+        >
+        <label
+          >Frame rate<select id="povFps">
+            <option value="30" selected>30 fps</option>
+            <option value="60">60 fps</option>
+          </select></label
+        >
+      </div>
+      <div class="buttons">
+        <button id="povStart" type="button">Start sending my POV</button>
+        <button id="povStop" type="button">Stop</button>
+      </div>
+      <p class="hint" id="povInfo" role="status"></p>
+    </section>
+
+    <section class="card" id="theirCard">
+      <h2>4. A collaborator's POV in my OBS <small>(optional)</small></h2>
+      <p class="hint">
+        In case you go live yourself: their POV is added to one of your OBS scenes, muted, and removed when
+        you close this app.
+      </p>
+      <label>Collaborator<select id="theirWho"></select></label>
+      <label>Add it to this OBS scene<select id="theirScene"></select></label>
+      <div class="buttons">
+        <button id="theirAdd" type="button">Add their POV to OBS</button>
+        <button id="theirRemove" type="button">Remove</button>
+      </div>
+      <p class="hint" id="theirInfo" role="status"></p>
+    </section>
+    <script src="pov-app.js"></script>
+  </body>
+</html>
