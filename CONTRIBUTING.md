@@ -112,7 +112,9 @@ node universalcollab-app/build/build-with-obs.mjs --base <earlier app folder> --
 
 Add `--source-record <zip>` to include the Source Record OBS plugin (by Exeldro, GPL-2.0) in the included OBS, for Settings → OBS → Recording scene. Use the official Windows x64 zip from its [OBS forum page](https://obsproject.com/forum/resources/source-record.1285/), in a version that supports the included OBS; never a self-built or modified copy. The build checks it is a 64-bit Windows plugin, copies `source-record.dll` and its `data` folder into `obs-studio`, and adds its licence and source link to `OBS-STUDIO-NOTICE.txt`.
 
-Add `--aitum-vertical <zip>` the same way to include the Aitum Vertical plugin (by Aitum, GPL-2.0, `vertical-canvas.dll`), for Settings → OBS → Vertical recording. Use the official Windows x64 zip from its [OBS forum page](https://obsproject.com/forum/resources/aitum-vertical.1715/) (not the installer), in a version that supports the included OBS.
+Add `--localvocal <zip>` to include LocalVocal (by Locaal, GPL-2.0, `obs-localvocal.dll` with its own libraries, debug symbols left out), for Tools → Live captions: the official `obs-localvocal-<version>-windows-x64-generic.zip` from its [GitHub releases](https://github.com/locaal-ai/obs-localvocal/releases).
+
+Add `--aitum-vertical <zip>` the same way to include the Aitum Vertical plugin (by Aitum, GPL-2.0, `vertical-canvas.dll`), for Settings → OBS → Vertical recording. Use the official Windows x64 zip from its [OBS forum page](https://obsproject.com/forum/resources/aitum-vertical.1715/) (not the installer), in a version that supports the included OBS. If only Aitum's official installer is to hand, `--aitum-installer <exe>` offers it as an optional setup step that installs into the included OBS.
 
 The installer upgrades the earlier 1.2.0 setup in place. It keeps the user's settings and the included OBS's settings. Hand it over as a file; never commit or upload it.
 

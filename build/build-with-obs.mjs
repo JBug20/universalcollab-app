@@ -9,7 +9,9 @@
 // with neither the app can only say that updates exist. --source-record adds the Source Record OBS plugin (exeldro,
 // GPL-2.0) to the included OBS, for Settings → OBS → Recording scene: give it the official Windows x64 download
 // (zip, or that zip unpacked), never a self-built copy. --aitum-vertical adds Aitum Vertical (Aitum, GPL-2.0) the same
-// way, for Settings → OBS → Vertical recording. Needs NSIS (makensis). The installer is handed over as a
+// way, for Settings → OBS → Vertical recording (or --aitum-installer with its official installer, run as an optional
+// setup step). --localvocal adds LocalVocal (Locaal, GPL-2.0) with its libraries, for Tools → Live captions: its
+// generic Windows x64 zip. Needs NSIS (makensis). The installer is handed over as a
 // file: never commit or upload it.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,7 +30,7 @@ const fail = text => {
 };
 if (!base || !out || out === repo || out.startsWith(repo + path.sep))
   fail(
-    'Usage: node build/build-with-obs.mjs --base <earlier with-OBS app folder> --out <folder outside this repo> [--public-key <base64>] [--source-record <zip or folder>] [--aitum-vertical <zip or folder>]'
+    'Usage: node build/build-with-obs.mjs --base <earlier with-OBS app folder> --out <folder outside this repo> [--public-key <base64>] [--source-record <zip or folder>] [--aitum-vertical <zip or folder> | --aitum-installer <exe>] [--localvocal <zip or folder>] [--no-relay]'
   );
 for (const f of ['StreamRelay.exe', 'obs-studio/bin/64bit/obs64.exe', 'resources/app/package.json'])
   if (!fs.existsSync(path.join(base, f))) fail('The base folder is missing ' + f + '.');
@@ -71,7 +73,7 @@ const runtime = walk(base).filter(
 for (const f of runtime) link(path.join(base, f), path.join(stage, f));
 // OBS plugins for the included OBS (optional): an unmodified copy of each plugin's official Windows x64 release zip
 // (or its unpacked folder), with a licence note added to OBS-STUDIO-NOTICE.txt.
-function addPlugin({ from, id, title, use, licence, sourceUrl, page }) {
+function addPlugin({ from, id, title, use, licence, sourceUrl, page, libraries = false }) {
   let dir = from;
   if (fs.statSync(from).isFile()) {
     dir = path.join(out, id + '-unpacked');
@@ -93,9 +95,11 @@ function addPlugin({ from, id, title, use, licence, sourceUrl, page }) {
   if (pe.toString('latin1', 0, 2) !== 'MZ' || pe.toString('latin1', at, at + 4) !== 'PE\0\0' || pe.readUInt16LE(at + 4) !== 0x8664)
     fail(id + '.dll is not a 64-bit Windows plugin.');
   const name = new RegExp('^' + id.replace(/[-.]/g, '\\$&') + '\\.(dll|pdb)$', 'i');
+  // libraries: the plugin brings its own DLLs next to it (LocalVocal: whisper, ggml, onnxruntime…); all of them,
+  // without debug symbols (.pdb).
   const files = [
     ...walk(path.join(root, 'obs-plugins/64bit'))
-      .filter(f => name.test(f))
+      .filter(f => (libraries ? !f.includes('/') && !/\.pdb$/i.test(f) : name.test(f)))
       .map(f => 'obs-plugins/64bit/' + f),
     ...(fs.existsSync(path.join(root, 'data/obs-plugins', id))
       ? walk(path.join(root, 'data/obs-plugins', id)).map(f => 'data/obs-plugins/' + id + '/' + f)
@@ -146,6 +150,21 @@ const aitumVerticalFiles = aitumVertical
       page: 'https://obsproject.com/forum/resources/aitum-vertical.1715/'
     })
   : 0;
+// LocalVocal (obs-localvocal): live captions on this PC, for Tools > Live captions. Its generic Windows x64 zip
+// (works on any PC; the nvidia and amd builds are larger), with its own libraries.
+const localVocal = arg('localvocal') && path.resolve(arg('localvocal'));
+const localVocalFiles = localVocal
+  ? addPlugin({
+      from: localVocal,
+      id: 'obs-localvocal',
+      title: 'LocalVocal (by Locaal)',
+      use: 'Tools > Live captions',
+      licence: 'the GNU General Public License, version 2',
+      sourceUrl: 'https://github.com/locaal-ai/obs-localvocal',
+      page: 'https://github.com/locaal-ai/obs-localvocal/releases',
+      libraries: true
+    })
+  : 0;
 // --aitum-installer: Aitum's own Windows installer (official .exe), when only that is to hand. The setup offers it as
 // an optional step and runs it for the included OBS (Inno Setup /DIR=<install folder>\obs-studio). Not copied into
 // the install folder.
@@ -170,8 +189,10 @@ const app = path.join(stage, 'resources/app'),
 for (const f of appFiles(source)) link(path.join(source, f), path.join(app, f));
 // Private build files from the base release.
 const baseApp = path.join(base, 'resources/app');
+// --no-relay: leave the relay release out (the relay is then only handed over as its own update zip).
+const noRelay = process.argv.includes('--no-relay');
 const privateFiles = walk(baseApp).filter(
-  f => f === 'release-oauth.json' || f.startsWith('relay-release/') || /\.exe$/i.test(f)
+  f => f === 'release-oauth.json' || (!noRelay && f.startsWith('relay-release/')) || /\.exe$/i.test(f)
 );
 for (const f of privateFiles) {
   fs.rmSync(path.join(app, f), { force: true });
@@ -222,4 +243,5 @@ if (r.status !== 0) fail('makensis failed.');
 console.log(`Built ${outFile}`);
 console.log(`App ${version}, ${files.length} files, update key ${update.publicKey ? 'set' : 'NOT set (updates are notify-only)'}.`);
 console.log(sourceRecord ? `Source Record added to the included OBS (${sourceRecordFiles} files).` : 'Source Record not included (no --source-record).');
-console.log(aitumVertical ? `Aitum Vertical added to the included OBS (${aitumVerticalFiles} files).` : 'Aitum Vertical not included (no --aitum-vertical).');
+console.log(aitumVertical ? `Aitum Vertical added to the included OBS (${aitumVerticalFiles} files).` : aitumInstaller ? 'Aitum Vertical offered as an optional setup step (its installer).' : 'Aitum Vertical not included (no --aitum-vertical).');
+console.log(localVocal ? `LocalVocal added to the included OBS (${localVocalFiles} files).` : 'LocalVocal not included (no --localvocal).');
