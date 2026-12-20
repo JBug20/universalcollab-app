@@ -76,6 +76,24 @@ makensis uc-rc3-ui-release/installer.nsi
 
 Outputs appear next to this repo: `UniversalCollab-Linux-<version>.tar.gz` (Linux/Garuda) and the Windows Setup `.exe`. Hand them over as files; never commit or upload them to GitHub. The build also makes `UniversalCollab-Owner-Source-PRIVATE-*.zip`, which is never shared or uploaded.
 
+## Linux version on request
+
+JBug20 uses Linux (Garuda/Arch). When asked for a Linux version, make it from the branch asked for (or the current one) and hand it over as a file; never commit or upload it.
+
+1. Run `npm test` and report any failures.
+2. Check `DesktopSource/release-oauth.json` still has blank client IDs.
+3. Build it:
+   - **Full package**, if a `release-runtime` folder with `UniversalCollab-Linux` is next to this repo: `python3 universalcollab-app/build/package.py`. This makes `UniversalCollab-Linux-<version>.tar.gz`. Never download a different Electron instead.
+   - **Otherwise a code zip**: `git archive --format=zip --prefix=DesktopSource/ -o UniversalCollab-code-<short commit>.zip HEAD:DesktopSource`.
+4. Send the file and say what it is. For the code zip, give these steps:
+   ```
+   unzip UniversalCollab-code-<commit>.zip     # or extract it in the file manager
+   cd DesktopSource
+   electron .
+   ```
+   If `electron` is missing: `sudo pacman -S electron`. Chat voice also needs `sudo pacman -S speech-dispatcher espeak-ng`.
+5. Say which commit and branch it was built from, and that it is not signed or installed.
+
 ## "With OBS" installer (1.2.0)
 
 `build/build-with-obs.mjs` builds `UniversalCollab-Private-Setup-<version>-with-OBS.exe`. Its `--base` is the Windows app from an earlier "with OBS" release, provided privately. That app has `StreamRelay.exe` with its Electron runtime, `obs-studio`, and `resources/app`. Never download a different Electron or OBS instead.

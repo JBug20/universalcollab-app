@@ -8,3 +8,4 @@ Read CONTRIBUTING.md before making changes. In short:
 - Windows/Linux builds and the relay zip are handed over as files, never committed or uploaded.
 - Never commit tokens, stream keys, passwords, OAuth secrets or signing keys; `DesktopSource/release-oauth.json` keeps blank client IDs.
 - Features may be added to `experimental` first or straight to `main`. A feature added to `experimental` gets a GitHub issue in JBug20/universalcollab-app titled `<Feature name> (in experimental)`, in the format under "Feature issues" in CONTRIBUTING.md, so it can be tracked on the project board.
+- When asked for a Linux version (JBug20 runs Garuda/Arch Linux), follow "Linux version on request" in CONTRIBUTING.md: run `npm test`, build it, and hand it over as a file. Never commit or upload it.
