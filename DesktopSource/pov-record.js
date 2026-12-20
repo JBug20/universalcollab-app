@@ -56,14 +56,69 @@
         } catch {}
       };
     }
-    let added = null, // { scene, users } while boxes are in a recording
+    // Where each person's box was last moved to in OBS, as parts of the picture: used instead of the relay layout.
+    const PLACES = 'uc-record-pov-places';
+    let places = {};
+    try {
+      places = JSON.parse(localStorage.getItem(PLACES) || '{}') || {};
+    } catch {}
+    const savePlaces = () => {
+      try {
+        localStorage.setItem(PLACES, JSON.stringify(places));
+      } catch {}
+      paintArrange();
+    };
+    let added = null, // { scene, names: { inputName: user } } while boxes are in OBS
+      arranging = false,
       busy = false,
       cleaned = false;
     const nameOf = id => view?.peers?.find(p => p.id === id)?.displayName || id;
+    const chosenScene = () => {
+      try {
+        return JSON.parse(localStorage.getItem('uc-record-scene') || '{}').scene || '';
+      } catch {
+        return '';
+      }
+    };
     async function remove() {
+      const was = added;
       added = null;
-      await bridge.obs('rec-pov-remove').catch(() => {});
+      const r = await bridge.obs('rec-pov-remove', { scene: was?.scene || '' }).catch(() => null);
+      // Moved or resized in OBS: remembered for next time.
+      let moved = false;
+      for (const [name, place] of Object.entries(r?.places || {})) {
+        const user = was?.names?.[name];
+        if (user) {
+          places[user] = place;
+          moved = true;
+        }
+      }
+      if (moved) savePlaces();
       await bridge.relayVideo({ op: 'pov-stop', slot: 'rec' }).catch(() => {});
+    }
+    async function add(scene) {
+      const list = boxes(view?.me?.settings, view?.status).map(b => ({ ...b, ...(places[b.user] || {}) }));
+      if (!list.length) throw Error('Your relay layout has no POV boxes.');
+      const withUrls = [];
+      for (const b of list) {
+        const r = await bridge
+          .relayVideo({
+            op: 'pov-start',
+            slot: 'rec',
+            feed: 'any',
+            address: profile.address,
+            token: profile.id + ':' + profile.token,
+            user: b.user
+          })
+          .catch(() => null);
+        if (r?.ok) withUrls.push({ ...b, name: nameOf(b.user), url: r.url });
+      }
+      if (!withUrls.length) throw Error('The relay video links could not start.');
+      const r = await bridge.obs('rec-pov-add', { scene, boxes: withUrls });
+      const names = {};
+      for (const b of withUrls) names[('UC collab POV - ' + String(b.name).slice(0, 60)).trim()] = b.user;
+      added = { scene, names };
+      return { names: withUrls.map(b => b.name), added: r?.added || [] };
     }
     async function tick() {
       if (busy || !window.obsConnected) {
@@ -75,48 +130,90 @@
         const rec = window.obsOutputs?.record?.scene;
         const recording = !!(rec?.active && rec.scene);
         if (!recording) {
-          // Not recording: nothing of ours stays in OBS (also after a crash or a restart).
-          if (added || !cleaned) await remove();
+          // Not recording or arranging: nothing of ours stays in OBS (also after a crash or a restart).
+          if (!arranging && (added || !cleaned)) await remove();
           cleaned = true;
           return;
         }
-        if (added || !on || !connected || !profile?.token) return;
-        const list = boxes(view?.me?.settings, view?.status);
-        if (!list.length) return;
-        const scene = rec.scene;
-        const withUrls = [];
-        for (const b of list) {
-          const r = await bridge
-            .relayVideo({
-              op: 'pov-start',
-              slot: 'rec',
-              feed: 'any',
-              address: profile.address,
-              token: profile.id + ':' + profile.token,
-              user: b.user
-            })
-            .catch(() => null);
-          if (r?.ok) withUrls.push({ ...b, name: nameOf(b.user), url: r.url });
+        if (arranging) {
+          // Arranged boxes stay for the recording.
+          arranging = false;
+          paintArrange();
         }
-        if (!withUrls.length) return;
-        await bridge.obs('rec-pov-add', { scene, boxes: withUrls });
-        added = { scene, users: withUrls.map(b => b.user) };
-        note(
-          'Recording with ' +
-            withUrls.map(b => b.name).join(', ') +
-            "'s POV box" +
-            (withUrls.length > 1 ? 'es' : '') +
-            ' in the recording scene.'
-        );
+        if (added || !on || !connected || !profile?.token) return;
+        try {
+          const r = await add(rec.scene);
+          note(
+            'Recording with ' +
+              r.names.join(', ') +
+              "'s POV box" +
+              (r.names.length > 1 ? 'es' : '') +
+              ' in the recording scene. Move them in OBS or the OBS scene view; their place is kept.'
+          );
+        } catch (e) {
+          if (/no POV boxes/.test(e.message)) return;
+          throw e;
+        }
       } catch (e) {
         note(
           "Collaborators' POV boxes could not be added to the recording: " + (e.message || 'no reason given')
         );
-        added = { scene: '', users: [] }; // not again for this recording
+        added = { scene: '', names: {} }; // not again for this recording
       } finally {
         busy = false;
       }
     }
+
+    // Arrange before recording: the boxes are put in the recording scene now, to move and resize in OBS (or the
+    // OBS scene view); Save box positions keeps where they are and takes them out again.
+    const arrange = $('obsRecordPovArrange'),
+      reset = $('obsRecordPovReset'),
+      info = $('obsRecordPovInfo');
+    function paintArrange(text) {
+      if (arrange) arrange.textContent = arranging ? 'Save box positions' : 'Arrange POV boxes';
+      if (reset) reset.disabled = !Object.keys(places).length;
+      if (info && text !== undefined) info.textContent = text;
+      else if (info && !arranging)
+        info.textContent = Object.keys(places).length
+          ? 'Boxes go where you last put them in the recording scene.'
+          : 'Boxes go where they are in your relay layout.';
+    }
+    if (arrange)
+      arrange.onclick = async () => {
+        // Wait for a check of the recording in progress rather than ignoring the click.
+        for (let n = 0; busy && n < 40; n++) await new Promise(r => setTimeout(r, 100));
+        if (busy) return;
+        busy = true;
+        try {
+          if (arranging) {
+            arranging = false;
+            await remove();
+            paintArrange('Box positions saved for your recordings.');
+            return;
+          }
+          const scene = window.obsOutputs?.record?.scene?.active ? '' : chosenScene();
+          if (!scene) throw Error('Choose the recording scene above first (or stop recording).');
+          if (!connected || !profile?.token) throw Error('Connect to the relay first.');
+          if (added) await remove();
+          const r = await add(scene);
+          arranging = true;
+          paintArrange(
+            `${r.names.join(', ')} added to "${scene}". Move and resize them in OBS or Stream layout → OBS scene, then Save box positions.`
+          );
+        } catch (e) {
+          arranging = false;
+          paintArrange(e.message || 'The boxes could not be added.');
+        } finally {
+          busy = false;
+        }
+      };
+    if (reset)
+      reset.onclick = () => {
+        places = {};
+        savePlaces();
+        paintArrange('Boxes go where they are in your relay layout again.');
+      };
+    paintArrange();
     setInterval(() => void tick(), 1500);
     window.addEventListener('obs-connection', () => void tick());
   })().catch(() => {});

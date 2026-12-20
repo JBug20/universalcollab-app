@@ -8,6 +8,17 @@ const { browser, page, errors } = await openStudio({
     localStorage.setItem('uc-record-scene', JSON.stringify({ scene: 'Recording', what: 'scene', audio: 1 }));
     window.fakeScenes = ['Main', 'Recording'];
     window.settings.overlays = [{ publisher: 'bob', x: 0, y: 0, width: 0.3, height: 0.3 }];
+    // OBS reports where the boxes were when they are removed (moved by the user in OBS).
+    const realObs = window.relayDesktop.obs;
+    window.relayDesktop.obs = async (op, input = {}) => {
+      if (op === 'rec-pov-remove') {
+        window.calls.push({ obs: op, input });
+        const places = window.fakePlaces || {};
+        window.fakePlaces = null;
+        return { removed: Object.keys(places), places };
+      }
+      return realObs(op, input);
+    };
     window.relayDesktop.relayVideo = async input => {
       window.calls.push({ relayVideo: input.op, input });
       return input.op === 'pov-start'
@@ -46,13 +57,57 @@ try {
     timeout: 15000
   });
   assert(await page.evaluate(() => calls.some(c => c.relayVideo === 'pov-stop' && c.input.slot === 'rec')));
+  // Moved in OBS during that recording: kept for the next one.
+  await page.evaluate(() => (window.obsRecording = true));
+  await page.waitForFunction(() => calls.filter(c => c.obs === 'rec-pov-add').length === 2, null, {
+    timeout: 15000
+  });
+  await page.evaluate(() => {
+    window.fakePlaces = { 'UC collab POV - bob': { left: 0.7, top: 0.1, width: 0.2, height: 0.2 } };
+    window.obsRecording = false;
+  });
+  await page.waitForFunction(() => localStorage.getItem('uc-record-pov-places')?.includes('0.7'), null, {
+    timeout: 15000
+  });
+  assert.equal(
+    (await obs('rec-pov-remove')).at(-1).input.scene,
+    'Recording',
+    'asks where they were in the recording scene'
+  );
+  // Arrange before recording: added now, stay while arranging, saved and removed on Save box positions.
+  await page.evaluate(() => window.workspaceUI.openSettings('obs'));
+  await page.locator('#obsRecordPovArrange').click();
+  await page.waitForFunction(() => calls.filter(c => c.obs === 'rec-pov-add').length === 3);
+  const arranged = (await obs('rec-pov-add')).at(-1).input;
+  assert.equal(arranged.scene, 'Recording');
+  assert.deepEqual([arranged.boxes[0].left, arranged.boxes[0].top], [0.7, 0.1], 'where it was put last time');
+  assert.equal(await page.locator('#obsRecordPovArrange').textContent(), 'Save box positions');
+  const r0 = (await obs('rec-pov-remove')).length;
+  await page.waitForTimeout(3500);
+  assert.equal((await obs('rec-pov-remove')).length, r0, 'not removed while arranging');
+  await page.evaluate(() => {
+    window.fakePlaces = { 'UC collab POV - bob': { left: 0.5, top: 0.5, width: 0.25, height: 0.25 } };
+  });
+  await page.locator('#obsRecordPovArrange').click();
+  await page.waitForFunction(() =>
+    /positions saved/.test(document.getElementById('obsRecordPovInfo').textContent)
+  );
+  assert.equal(
+    JSON.parse(await page.evaluate(() => localStorage.getItem('uc-record-pov-places'))).bob.left,
+    0.5
+  );
+  assert.equal(await page.locator('#obsRecordPovArrange').textContent(), 'Arrange POV boxes');
+  // Back to the relay layout's positions.
+  await page.locator('#obsRecordPovReset').click();
+  assert.equal(await page.evaluate(() => localStorage.getItem('uc-record-pov-places')), '{}');
+  assert.equal(await page.locator('#obsRecordPovReset').isDisabled(), true);
   // Option off (Settings → OBS → Recording scene): nothing is added.
   await page.evaluate(() => window.workspaceUI.openSettings('obs'));
   await page.locator('#obsRecordPov').uncheck();
   assert.equal(await page.evaluate(() => localStorage.getItem('uc-record-pov')), 'false');
   await page.evaluate(() => (window.obsRecording = true));
   await page.waitForTimeout(5000);
-  assert.equal((await obs('rec-pov-add')).length, 1, 'not with the option off');
+  assert.equal((await obs('rec-pov-add')).length, 3, 'not with the option off');
   assert.deepEqual(errors, []);
   console.log(
     "PASS Collaborators' POV boxes in recordings: added from the layout while the recording scene records, removed after, option off, leftovers cleared."

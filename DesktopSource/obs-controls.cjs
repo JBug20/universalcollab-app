@@ -575,6 +575,8 @@ class OBSControls {
     const W = video.baseWidth || 1920,
       H = video.baseHeight || 1080;
     const n = v => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : 0);
+    // A box moved partly off the picture in OBS keeps its place.
+    const p = v => (Number.isFinite(Number(v)) ? Math.min(2, Math.max(-1, Number(v))) : 0);
     const added = [];
     for (const b of boxes) {
       const name = (REC_POV + String(b.name || b.user || '').slice(0, 60)).trim();
@@ -604,8 +606,8 @@ class OBSControls {
         sceneItemId,
         sceneItemTransform: {
           alignment: 5,
-          positionX: n(b.left) * W,
-          positionY: n(b.top) * H,
+          positionX: p(b.left) * W,
+          positionY: p(b.top) * H,
           boundsType: 'OBS_BOUNDS_SCALE_INNER',
           boundsAlignment: 0,
           boundsWidth: w,
@@ -616,16 +618,39 @@ class OBSControls {
     }
     return { added };
   }
-  // Every box added above, wherever it is (also ones left by a crash).
-  async recPovRemove() {
+  // Every box added above, wherever it is (also ones left by a crash). First, where each one is now in the given
+  // scene, as parts of the picture, so a box moved or resized in OBS (or the OBS scene view) is put there next time.
+  async recPovRemove(i = {}) {
     const { inputs } = await this.call('GetInputList');
-    const removed = [];
-    for (const x of inputs)
-      if (x.inputName.startsWith(REC_POV)) {
-        await this.call('RemoveInput', { inputName: x.inputName }).catch(() => {});
-        removed.push(x.inputName);
+    const ours = inputs.map(x => x.inputName).filter(n => n.startsWith(REC_POV));
+    const places = {};
+    const scene = typeof i.scene === 'string' ? i.scene : '';
+    if (scene && ours.length)
+      try {
+        const video = await this.call('GetVideoSettings');
+        const W = video.baseWidth || 1920,
+          H = video.baseHeight || 1080;
+        const { sceneItems } = await this.call('GetSceneItemList', { sceneName: scene });
+        for (const it of sceneItems)
+          if (ours.includes(it.sourceName)) {
+            const t = (
+              await this.call('GetSceneItemTransform', { sceneName: scene, sceneItemId: it.sceneItemId })
+            ).sceneItemTransform;
+            const w = (t.boundsType && t.boundsType !== 'OBS_BOUNDS_NONE' ? t.boundsWidth : t.width) || 0,
+              h = (t.boundsType && t.boundsType !== 'OBS_BOUNDS_NONE' ? t.boundsHeight : t.height) || 0;
+            if (w > 0 && h > 0 && Number.isFinite(t.positionX) && Number.isFinite(t.positionY))
+              places[it.sourceName] = {
+                left: t.positionX / W,
+                top: t.positionY / H,
+                width: w / W,
+                height: h / H
+              };
+          }
+      } catch {
+        /* positions are a nicety: the boxes are still removed */
       }
-    return { removed };
+    for (const name of ours) await this.call('RemoveInput', { inputName: name }).catch(() => {});
+    return { removed: ours, places };
   }
   // Preview before going live on or off: the POV feed is sent always (1) or only while streaming (2).
   async povPreview(i = {}) {
@@ -1209,7 +1234,7 @@ class OBSControls {
     if (op === 'pov-off') return this.povOff();
     if (op === 'pov-preview') return this.povPreview(i);
     if (op === 'rec-pov-add') return this.recPovAdd(i);
-    if (op === 'rec-pov-remove') return this.recPovRemove();
+    if (op === 'rec-pov-remove') return this.recPovRemove(i);
     if (op === 'pov-make-scene') return this.povMakeScene(i);
     if (op === 'record-stop') return this.recordStop(i);
     if (op === 'stream-stop') return this.call('StopStream');

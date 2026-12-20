@@ -72,6 +72,8 @@ You need:
 - [ ] Relay layout has a POV box for a collaborator (e.g. JBug), and Collab is active. Settings → OBS → Recording scene: "Start Recording records" is the recording scene (or Both), and "Include collaborators' POV boxes" is ticked (on by default).
 - [ ] Start Recording while the collaborator is live (or sharing a POV preview): within a few seconds OBS's recording scene gets a source "UC collab POV - <name>" in the same place as their box, muted, showing their POV (or their stream if they have no POV feed). The stream itself is unchanged.
 - [ ] Stop Recording: the source is removed from OBS. The recorded file shows their box for the time it was there.
+- [ ] Move or resize a box in OBS (or Stream layout → OBS scene) while recording, then stop: the next recording puts it where you left it.
+- [ ] Settings → OBS → Recording scene → Arrange POV boxes (not recording): the boxes appear in the recording scene now; move them, then Save box positions: they are removed and the next recording uses those places. Use relay layout positions goes back to the layout's places.
 - [ ] Untick the option: the next recording has no boxes.
 - [ ] Close UniversalCollab while recording, open it again: the leftover source is removed once OBS connects and nothing is recording.
 

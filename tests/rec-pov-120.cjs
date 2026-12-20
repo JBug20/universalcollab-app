@@ -30,6 +30,7 @@ function fakeOBS() {
   const calls = [];
   const inputs = new Map([['Mic', {}]]);
   const items = { Recording: [] };
+  const transforms = {};
   let next = 10;
   const link = {
     ready: true,
@@ -45,7 +46,9 @@ function fakeOBS() {
               'RemoveInput',
               'SetInputMute',
               'SetSceneItemTransform',
-              'GetInputList'
+              'GetInputList',
+              'GetSceneItemList',
+              'GetSceneItemTransform'
             ]
           };
         case 'GetSceneList':
@@ -62,15 +65,23 @@ function fakeOBS() {
           if (!inputs.delete(d.inputName)) throw Error('no input');
           return {};
         case 'SetInputMute':
+          return {};
         case 'SetSceneItemTransform':
+          transforms[d.sceneItemId] = d.sceneItemTransform;
           return {};
         case 'GetInputList':
           return { inputs: [...inputs.keys()].map(inputName => ({ inputName })) };
+        case 'GetSceneItemList':
+          return {
+            sceneItems: items[d.sceneName].map(x => ({ sceneItemId: x.id, sourceName: x.name }))
+          };
+        case 'GetSceneItemTransform':
+          return { sceneItemTransform: transforms[d.sceneItemId] || {} };
       }
       throw Error('unexpected ' + t);
     }
   };
-  return { link, calls, inputs, items };
+  return { link, calls, inputs, items, transforms };
 }
 
 (async () => {
@@ -104,10 +115,36 @@ function fakeOBS() {
     c.handle('rec-pov-add', { scene: 'Nope', boxes: [] }),
     /recording scene is not in OBS/
   );
-  // Removed afterwards: every one of ours, nothing else.
+  // Moved and resized in OBS: removed afterwards, every one of ours and nothing else, saying where each was.
+  const id = o.items.Recording[0].id;
+  await o.link.request('SetSceneItemTransform', {
+    sceneItemId: id,
+    sceneItemTransform: {
+      positionX: 2048,
+      positionY: -144,
+      boundsType: 'OBS_BOUNDS_SCALE_INNER',
+      boundsWidth: 512,
+      boundsHeight: 288
+    }
+  });
   o.inputs.set('UC collab POV - Old', {});
-  const gone = await c.handle('rec-pov-remove');
+  const gone = await c.handle('rec-pov-remove', { scene: 'Recording' });
   assert.deepEqual(gone.removed.sort(), ['UC collab POV - JBug', 'UC collab POV - Old']);
+  assert.deepEqual(gone.places, {
+    'UC collab POV - JBug': { left: 0.8, top: -0.1, width: 0.2, height: 0.2 }
+  });
+  // Put back there next time, partly off the picture as it was.
+  o.calls.length = 0;
+  await c.handle('rec-pov-add', {
+    scene: 'Recording',
+    boxes: [{ name: 'JBug', url, ...gone.places['UC collab POV - JBug'] }]
+  });
+  const again = o.calls.find(([t]) => t === 'SetSceneItemTransform')[1].sceneItemTransform;
+  assert.deepEqual(
+    [again.positionX, again.positionY, again.boundsWidth, again.boundsHeight],
+    [2048, -144, 512, 288]
+  );
+  await c.handle('rec-pov-remove');
   assert.deepEqual([...o.inputs.keys()], ['Mic']);
   console.log(
     "PASS Collaborators' POV boxes in recordings: placed like the layout, muted, local link only, all removed after."
