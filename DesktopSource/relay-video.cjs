@@ -87,7 +87,12 @@ exports.start = ({ app, ipcMain, guard }) => {
       stop(kind);
       if (pov && Object.keys(targets).filter(k => k.startsWith('pov:')).length >= MAX_POV) throw Error();
       targets[kind] = {
-        url: new URL(pov ? '/api/v3/pov-preview.mp4?user=' + input.user : '/api/v3/preview.mp4', u),
+        url: new URL(
+          pov
+            ? '/api/v3/pov-preview.mp4?user=' + input.user + (input.feed === 'any' ? '&feed=any' : '')
+            : '/api/v3/preview.mp4',
+          u
+        ),
         token: input.token,
         key: crypto.randomBytes(32).toString('hex')
       };

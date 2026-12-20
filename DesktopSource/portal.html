@@ -514,6 +514,10 @@
                     <option value="0">Only sources inside the recording scene</option>
                   </select></label
                 >
+                <label class="check-row"
+                  ><input id="obsRecordPov" type="checkbox" checked /> Include collaborators' POV boxes
+                  (placed as in your relay layout)</label
+                >
                 <p class="hint" id="obsRecordSceneInfo" role="status"></p>
                 <div class="record-folder-actions">
                   <button id="obsSourceRecordGet" type="button">Get Source Record</button
@@ -1172,6 +1176,7 @@
     <script src="capture-watch.js"></script>
     <script src="pov-feed.js"></script>
     <script src="pov-preview.js"></script>
+    <script src="pov-record.js"></script>
     <script src="destination-health.js"></script>
     <script src="twitch-quality.js"></script>
     <script src="destination-alerts.js"></script>

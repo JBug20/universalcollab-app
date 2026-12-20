@@ -67,6 +67,14 @@ You need:
 - [ ] A disconnects from the relay with the box ticked: OBS's filter goes back to Streaming; reconnecting turns it back to Always.
 - [ ] Someone without Collab with A cannot see A in the list.
 
+## 2d3. Collaborators' POV boxes in recordings (needs relay 1.2.0-preview.4, app 1.2.0-preview.61)
+
+- [ ] Relay layout has a POV box for a collaborator (e.g. JBug), and Collab is active. Settings → OBS → Recording scene: "Start Recording records" is the recording scene (or Both), and "Include collaborators' POV boxes" is ticked (on by default).
+- [ ] Start Recording while the collaborator is live (or sharing a POV preview): within a few seconds OBS's recording scene gets a source "UC collab POV - <name>" in the same place as their box, muted, showing their POV (or their stream if they have no POV feed). The stream itself is unchanged.
+- [ ] Stop Recording: the source is removed from OBS. The recorded file shows their box for the time it was there.
+- [ ] Untick the option: the next recording has no boxes.
+- [ ] Close UniversalCollab while recording, open it again: the leftover source is removed once OBS connects and nothing is recording.
+
 ## 2e. Relay moved to a new address
 
 - [ ] Settings → Relay: the Relay server list shows each saved relay's full name.

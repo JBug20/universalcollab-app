@@ -26,6 +26,8 @@ const CAPTURE_KINDS = /^(dshow_input|av_capture_input|macos-avcapture|v4l2_input
 // the plugin's own record_start / record_stop do). The file goes to OBS's recordings folder.
 // POV feed (povSetup): the filter's name, and the bitrate in kb/s at 30 and 60 fps for each height.
 const POV_FILTER = 'UniversalCollab POV feed';
+// Collaborators' POV boxes in a recording-scene recording (recPovAdd): their Media Sources start with this.
+const REC_POV = 'UC collab POV - ';
 const POV_SIZES = { 540: [1500, 2500], 720: [2500, 4000], 1080: [4500, 6000] };
 const SCENE_FILTER = 'UniversalCollab recording',
   SOURCE_RECORD = 'source_record_filter',
@@ -560,6 +562,70 @@ class OBSControls {
       fps: Math.round(base / settings.frame_rate_divisor),
       bitrate: settings.bitrate
     };
+  }
+  // Collaborators' POV boxes in a recording-scene recording (pov-record.js): one muted Media Source per box,
+  // playing that person's feed from the relay (through UniversalCollab's local link), placed like their box in
+  // the relay layout, on top of the recording scene. Removed again when the recording stops.
+  async recPovAdd(i = {}) {
+    const scene = typeof i.scene === 'string' ? i.scene : '';
+    const boxes = (Array.isArray(i.boxes) ? i.boxes : []).slice(0, 8);
+    const { scenes } = await this.call('GetSceneList');
+    if (!scenes.some(s => s.sceneName === scene)) throw Error('The recording scene is not in OBS.');
+    const video = await this.call('GetVideoSettings');
+    const W = video.baseWidth || 1920,
+      H = video.baseHeight || 1080;
+    const n = v => (Number.isFinite(Number(v)) ? Math.min(1, Math.max(0, Number(v))) : 0);
+    const added = [];
+    for (const b of boxes) {
+      const name = (REC_POV + String(b.name || b.user || '').slice(0, 60)).trim();
+      if (!/^http:\/\/127\.0\.0\.1:\d{1,5}\/[0-9a-f]{64}$/.test(String(b.url || ''))) continue;
+      await this.call('RemoveInput', { inputName: name }).catch(() => {});
+      const { sceneItemId } = await this.call('CreateInput', {
+        sceneName: scene,
+        inputName: name,
+        inputKind: 'ffmpeg_source',
+        inputSettings: {
+          is_local_file: false,
+          input: b.url,
+          reconnect_delay_sec: 2,
+          buffering_mb: 2,
+          restart_on_activate: false,
+          close_when_inactive: false,
+          clear_on_media_end: false,
+          hw_decode: true
+        },
+        sceneItemEnabled: true
+      });
+      await this.call('SetInputMute', { inputName: name, inputMuted: true }).catch(() => {});
+      const w = Math.max(16, n(b.width) * W),
+        h = Math.max(16, n(b.height) * H);
+      await this.call('SetSceneItemTransform', {
+        sceneName: scene,
+        sceneItemId,
+        sceneItemTransform: {
+          alignment: 5,
+          positionX: n(b.left) * W,
+          positionY: n(b.top) * H,
+          boundsType: 'OBS_BOUNDS_SCALE_INNER',
+          boundsAlignment: 0,
+          boundsWidth: w,
+          boundsHeight: h
+        }
+      }).catch(() => {});
+      added.push(name);
+    }
+    return { added };
+  }
+  // Every box added above, wherever it is (also ones left by a crash).
+  async recPovRemove() {
+    const { inputs } = await this.call('GetInputList');
+    const removed = [];
+    for (const x of inputs)
+      if (x.inputName.startsWith(REC_POV)) {
+        await this.call('RemoveInput', { inputName: x.inputName }).catch(() => {});
+        removed.push(x.inputName);
+      }
+    return { removed };
   }
   // Preview before going live on or off: the POV feed is sent always (1) or only while streaming (2).
   async povPreview(i = {}) {
@@ -1142,6 +1208,8 @@ class OBSControls {
     if (op === 'pov-setup') return this.povSetup(i);
     if (op === 'pov-off') return this.povOff();
     if (op === 'pov-preview') return this.povPreview(i);
+    if (op === 'rec-pov-add') return this.recPovAdd(i);
+    if (op === 'rec-pov-remove') return this.recPovRemove();
     if (op === 'pov-make-scene') return this.povMakeScene(i);
     if (op === 'record-stop') return this.recordStop(i);
     if (op === 'stream-stop') return this.call('StopStream');
