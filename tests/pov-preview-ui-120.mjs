@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { openStudio, openFromTools } from './helpers/studio-page.mjs';
 const { browser, page, errors } = await openStudio({
   initScript: () => {
+    // A POV box for Bob in the relay layout.
+    window.settings.overlays = [{ publisher: 'bob', corner: 'top-left', visible: true }];
     window.relayDesktop.relayVideo = async input => {
       window.calls.push({ relayVideo: input.op, input });
       return input.op === 'pov-start' ? { ok: true, url: 'http://127.0.0.1:9/pov' } : { ok: true };
@@ -14,7 +16,8 @@ const { browser, page, errors } = await openStudio({
 try {
   await page.evaluate(() => document.getElementById('serverConnect').click());
   await page.waitForFunction(() => connected && view?.status && window.openPovPreview);
-  const videoCalls = () => page.evaluate(() => calls.filter(c => c.relayVideo).map(c => c.relayVideo));
+  const videoCalls = () =>
+    page.evaluate(() => calls.filter(c => c.relayVideo && !c.input.slot).map(c => c.relayVideo));
   // An older relay (no povPreviews in its status): says why there is nothing.
   await openFromTools(page, "Collaborators' POV");
   const win = page.locator('#povPreviewWindow');
@@ -38,8 +41,10 @@ try {
   );
   assert.equal(await page.locator('#povPreviewCollab button').textContent(), "Preview bob's POV");
   await page.locator('#povPreviewList button', { hasText: 'Preview POV' }).click();
-  await page.waitForFunction(() => calls.some(c => c.relayVideo === 'pov-start'));
-  const start = await page.evaluate(() => calls.find(c => c.relayVideo === 'pov-start').input);
+  await page.waitForFunction(() => calls.some(c => c.relayVideo === 'pov-start' && !c.input.slot));
+  const start = await page.evaluate(
+    () => calls.find(c => c.relayVideo === 'pov-start' && !c.input.slot).input
+  );
   assert.equal(start.user, 'bob');
   assert.match(start.token, /^alice:/);
   // The (fake) feed cannot play: stopped with a reason, not left spinning.
@@ -51,7 +56,9 @@ try {
   assert((await videoCalls()).includes('pov-stop'));
   // Watching, then Bob stops sharing: the preview stops.
   await page.locator('#povPreviewList button', { hasText: 'Preview POV' }).click();
-  await page.waitForFunction(() => calls.filter(c => c.relayVideo === 'pov-start').length === 2);
+  await page.waitForFunction(
+    () => calls.filter(c => c.relayVideo === 'pov-start' && !c.input.slot).length === 2
+  );
   await page.evaluate(() => {
     document.getElementById('povPreviewVideo').onerror = null;
     window.statusExtra = { povPreviews: [] };
@@ -71,10 +78,34 @@ try {
     document.getElementById('povPreviewVideo').onerror = null;
     window.openPovPreview('bob');
   });
-  await page.waitForFunction(() => calls.filter(c => c.relayVideo === 'pov-start').length === 3);
+  await page.waitForFunction(
+    () => calls.filter(c => c.relayVideo === 'pov-start' && !c.input.slot).length === 3
+  );
   const stops = (await videoCalls()).filter(c => c === 'pov-stop').length;
   await page.evaluate(() => document.getElementById('povPreviewWindow').close());
-  await page.waitForFunction(n => calls.filter(c => c.relayVideo === 'pov-stop').length > n, stops);
+  await page.waitForFunction(
+    n => calls.filter(c => c.relayVideo === 'pov-stop' && !c.input.slot).length > n,
+    stops
+  );
+  // In the relay layout: Bob's box plays his POV preview while nobody is live, and stops when he stops sharing
+  // or a broadcast starts (the live relay video shows it then).
+  const box = '.canvas-item[data-item="video:bob"]';
+  await page.evaluate(() => (window.statusExtra = { povPreviews: ['bob'] }));
+  await page.waitForFunction(b => document.querySelector(b + ' > video.pov-box-video'), box, {
+    timeout: 15000
+  });
+  await page.waitForFunction(() =>
+    calls.some(c => c.relayVideo === 'pov-start' && c.input.slot === 'box' && c.input.user === 'bob')
+  );
+  // Still there after the layout redraws.
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator(box + ' > video.pov-box-video').count(), 1);
+  await page.evaluate(() => (window.statusExtra = { povPreviews: [] }));
+  await page.waitForFunction(b => !document.querySelector(b + ' > video.pov-box-video'), box, {
+    timeout: 15000
+  });
+  assert(await page.evaluate(() => calls.some(c => c.relayVideo === 'pov-stop' && c.input.slot === 'box')));
   assert.deepEqual(errors, []);
   console.log(
     "PASS Collaborators' POV: listed, Preview POV through the relay, stops when sharing ends or the window closes."

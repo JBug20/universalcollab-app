@@ -170,6 +170,82 @@
     if (typeof id === 'string' && available().includes(id)) void watch(id);
   };
 
+  // POV boxes in the relay layout: while nobody is live, a collaborator sharing a POV preview is shown live in their
+  // box (stream-canvas.js redraws boxes often, so each person's video is kept here and put back after a redraw).
+  const layout = $('layoutPreview');
+  const boxVideos = new Map(); // user → { video, ticket }
+  function boxVideo(id) {
+    let entry = boxVideos.get(id);
+    if (entry) return entry;
+    const v = el('video', null, 'pov-box-video');
+    v.muted = true;
+    v.autoplay = true;
+    v.playsInline = true;
+    v.disablePictureInPicture = true;
+    v.setAttribute('aria-label', nameOf(id) + "'s POV");
+    entry = { video: v, started: false, failedAt: 0 };
+    boxVideos.set(id, entry);
+    v.onerror = () => {
+      entry.started = false;
+      entry.failedAt = Date.now();
+      v.removeAttribute('src');
+      void api({ op: 'pov-stop', slot: 'box', user: id });
+    };
+    return entry;
+  }
+  async function startBox(id, entry) {
+    if (entry.started || !profile?.token || Date.now() - entry.failedAt < 10000) return;
+    entry.started = true;
+    const r = await api({
+      op: 'pov-start',
+      slot: 'box',
+      address: profile.address,
+      token: profile.id + ':' + profile.token,
+      user: id
+    }).catch(() => null);
+    if (!r?.ok || boxVideos.get(id) !== entry) {
+      entry.started = false;
+      entry.failedAt = Date.now();
+      return;
+    }
+    entry.video.src = r.url;
+    entry.video.play().catch(() => {});
+  }
+  function dropBox(id) {
+    const entry = boxVideos.get(id);
+    if (!entry) return;
+    boxVideos.delete(id);
+    entry.video.pause();
+    entry.video.removeAttribute('src');
+    entry.video.load();
+    entry.video.remove();
+    void api({ op: 'pov-stop', slot: 'box', user: id });
+  }
+  function placeBoxes() {
+    if (!layout) return;
+    const live = !!view?.status?.broadcast;
+    const want = live || document.hidden ? [] : available();
+    for (const id of [...boxVideos.keys()]) if (!want.includes(id)) dropBox(id);
+    for (const id of want) {
+      const tile = layout.querySelector(`.canvas-item[data-item="${CSS.escape('video:' + id)}"]`);
+      if (!tile) {
+        dropBox(id);
+        continue;
+      }
+      const entry = boxVideo(id);
+      if (entry.video.parentElement !== tile) {
+        const label = tile.querySelector(':scope > .canvas-label');
+        if (label) label.after(entry.video);
+        else tile.prepend(entry.video);
+        if (entry.started) entry.video.play().catch(() => {});
+      }
+      void startBox(id, entry);
+    }
+  }
+  if (layout) new MutationObserver(() => placeBoxes()).observe(layout, { childList: true });
+  setInterval(placeBoxes, 1000);
+  window.addEventListener('relay-state', placeBoxes);
+
   // Collab menu: a Preview POV button for each collaborator sharing one.
   const collabBox = el('div', null, 'pov-preview-collab');
   collabBox.id = 'povPreviewCollab';

@@ -3,16 +3,22 @@ const http = require('node:http'),
   https = require('node:https'),
   crypto = require('node:crypto');
 exports.start = ({ app, ipcMain, guard }) => {
-  // Two kinds of video, each with its own one-time local link: 'main' (your own relay output, preview.mp4) and
-  // 'pov' (a collaborator's POV feed before going live, pov-preview.mp4?user=…).
-  const targets = { main: null, pov: null },
-    active = { main: null, pov: null };
+  // Each video has its own one-time local link: 'main' (your own relay output, preview.mp4) and one per
+  // collaborator's POV feed before going live (pov-preview.mp4?user=…), per place it is shown ('pov:<slot>:<user>':
+  // the Collaborators' POV window, or their box in the layout).
+  const targets = { main: null },
+    active = { main: null };
   let server;
   const stop = (kind = 'main') => {
     targets[kind] = null;
     active[kind]?.destroy();
     active[kind] = null;
+    if (kind !== 'main') {
+      delete targets[kind];
+      delete active[kind];
+    }
   };
+  const MAX_POV = 8;
   const ready = new Promise((resolve, reject) => {
     server = http.createServer((req, res) => {
       const kind = Object.keys(targets).find(k => targets[k] && req.url === '/' + targets[k].key);
@@ -51,7 +57,15 @@ exports.start = ({ app, ipcMain, guard }) => {
   });
   ipcMain.handle('relay-video', async (e, input) => {
     guard(e);
-    const kind = input?.op === 'pov-start' || input?.op === 'pov-stop' ? 'pov' : 'main';
+    const pov = input?.op === 'pov-start' || input?.op === 'pov-stop';
+    const slot = /^[a-z]{1,12}$/.test(input?.slot || '') ? input.slot : 'window';
+    const kind = pov ? 'pov:' + slot + ':' + (input?.user || '') : 'main';
+    if (input?.op === 'pov-stop' && !input.user) {
+      // Every POV video in that place (or everywhere with slot 'all').
+      for (const k of Object.keys(targets))
+        if (k.startsWith(input.slot === 'all' ? 'pov:' : 'pov:' + slot + ':')) stop(k);
+      return { ok: true };
+    }
     if (input?.op === 'stop' || input?.op === 'pov-stop') {
       stop(kind);
       return { ok: true };
@@ -66,16 +80,14 @@ exports.start = ({ app, ipcMain, guard }) => {
         u.search ||
         u.hash ||
         !/^[A-Za-z0-9_-]{1,32}:[A-Za-z0-9_-]{24,64}$/.test(input.token) ||
-        (kind === 'pov' && !/^[A-Za-z0-9_-]{1,32}$/.test(input.user || ''))
+        (pov && !/^[A-Za-z0-9_-]{1,32}$/.test(input.user || ''))
       )
         throw Error();
       await ready;
       stop(kind);
+      if (pov && Object.keys(targets).filter(k => k.startsWith('pov:')).length >= MAX_POV) throw Error();
       targets[kind] = {
-        url: new URL(
-          kind === 'pov' ? '/api/v3/pov-preview.mp4?user=' + input.user : '/api/v3/preview.mp4',
-          u
-        ),
+        url: new URL(pov ? '/api/v3/pov-preview.mp4?user=' + input.user : '/api/v3/preview.mp4', u),
         token: input.token,
         key: crypto.randomBytes(32).toString('hex')
       };
@@ -85,8 +97,7 @@ exports.start = ({ app, ipcMain, guard }) => {
     }
   });
   app.on('before-quit', () => {
-    stop('main');
-    stop('pov');
+    for (const k of Object.keys(targets)) stop(k);
     server?.close();
   });
 };
