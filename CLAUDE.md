@@ -2,10 +2,9 @@
 
 Read CONTRIBUTING.md before making changes. In short:
 
-- `main` belongs to JBug20. Only JBug20's own sessions push to it; everyone else's changes reach it by pull request.
-- When working for Lovelesswolf, push only to `experimental` (`git push origin experimental`), never to another branch or repository, and never force-push.
-- Don't work on `universalcollab-obs-plugin`.
+- JBug20 and Lovelesswolf have full control of this project and are equals. Either of them, and a Claude session working for either, may push to `main`, `experimental` or any other branch, work on every repository including `universalcollab-obs-plugin`, and merge or release changes. No pull request or approval from the other person is needed.
+- Run `npm test` before pushing to `main` and don't push a failing `main`. If a push is rejected, stop and say so. Never force-push `main`.
 - The relay is private: hand relay builds over as files, never put relay code on GitHub.
 - Windows/Linux builds and the relay zip are handed over as files, never committed or uploaded.
-- Run `npm test` before pushing. Never commit tokens, stream keys, passwords, OAuth secrets or signing keys; `DesktopSource/release-oauth.json` keeps blank client IDs.
-- When working for Lovelesswolf: every new feature you add to `experimental` gets a new GitHub issue in JBug20/universalcollab-app titled `<Feature name> (in experimental)`, in the format under "Feature issues" in CONTRIBUTING.md. Only create new issues; never edit, relabel or close existing ones.
+- Never commit tokens, stream keys, passwords, OAuth secrets or signing keys; `DesktopSource/release-oauth.json` keeps blank client IDs.
+- Features may be added to `experimental` first or straight to `main`. A feature added to `experimental` gets a GitHub issue in JBug20/universalcollab-app titled `<Feature name> (in experimental)`, in the format under "Feature issues" in CONTRIBUTING.md, so it can be tracked on the project board.
