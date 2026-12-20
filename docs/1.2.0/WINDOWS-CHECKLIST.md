@@ -94,6 +94,12 @@ You need:
 - [ ] Check stream readiness lists the POV feed among the encodes; Connection test leaves room for it; OBS Stats shows no extra lag at 720p 30 fps.
 - [ ] Try 1920×1080 and 60 fps: it works; the load check and Connection test account for the extra.
 
+## 2b4. Settings sections (UI rework 4)
+
+- [ ] Settings shows Recording scene, Vertical (9:16) and POV feed indented under OBS. Each shows only its own settings; OBS shows the connection, video and recording basics.
+- [ ] Scroll a long Settings page: the sidebar stays in view.
+- [ ] Ctrl+K "pov" or "recording scene" opens that section.
+
 ## 2c. OBS scenes in the main window (UI rework)
 
 - [ ] With OBS connected, the Stream layout panel's title bar shows **OBS scene** and **Relay layout**. Click OBS scene: the main preview shows the OBS scene on OBS's program with its sources outlined, and the sources list beside it. The choice is kept after restarting the app.

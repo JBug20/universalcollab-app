@@ -13,7 +13,7 @@ try {
   });
   await page.waitForFunction(() => connected && window.obsConnected && window.streamControls);
   await page.waitForFunction(() => !document.getElementById('obsVideoFields').hidden);
-  await page.evaluate(() => window.workspaceUI.openSettings('obs'));
+  await page.evaluate(() => window.workspaceUI.openSettings('obs-recscene'));
   await page.locator('#obsRecordWhat').waitFor({ state: 'visible' });
   const info = () => page.locator('#obsRecordSceneInfo').textContent();
   const sc = (fn, ...a) => page.evaluate(([fn, a]) => window.streamControls[fn](...a), [fn, a]);

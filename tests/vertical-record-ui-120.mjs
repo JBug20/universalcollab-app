@@ -7,7 +7,7 @@ const { browser, page, errors } = await openStudio();
 try {
   await page.evaluate(() => document.getElementById('serverConnect').click());
   await page.waitForFunction(() => connected && window.obsConnected && window.streamControls);
-  await page.evaluate(() => window.workspaceUI.openSettings('obs'));
+  await page.evaluate(() => window.workspaceUI.openSettings('obs-vertical'));
   await page.locator('#obsRecordVertical').waitFor({ state: 'visible' });
   const info = () => page.locator('#obsRecordVerticalInfo').textContent();
   await page.waitForFunction(() =>

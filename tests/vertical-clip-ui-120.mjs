@@ -50,7 +50,7 @@ try {
   await page.waitForFunction(
     () => window.obsConnected && window.streamControls && window.verticalClips?.refresh
   );
-  await page.evaluate(() => window.workspaceUI.openSettings('obs'));
+  await page.evaluate(() => window.workspaceUI.openSettings('obs-vertical'));
   await page.locator('#verticalClipOn').scrollIntoViewIfNeeded();
   assert.equal(await page.locator('#verticalClipOn').isChecked(), false, 'off by default');
   assert.equal(await page.locator('#verticalClipLayout').isDisabled(), true);

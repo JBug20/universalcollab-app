@@ -35,7 +35,7 @@ try {
     };
   });
   await page.waitForFunction(() => window.povFeed && window.obsConnected && window.refreshPovFeed);
-  await page.evaluate(() => window.workspaceUI.openSettings('obs'));
+  await page.evaluate(() => window.workspaceUI.openSettings('obs-pov'));
   const box = page.locator('#obsPovBox');
   await box.waitFor({ state: 'visible' });
   await page.evaluate(() => window.refreshPovFeed());
@@ -139,6 +139,8 @@ try {
   });
   await page.waitForTimeout(4500);
   assert.equal(await setups(), before + 1, 'once per connection');
+  // The fake broadcast ending opened the stream report (Tools → Going live) over Settings: close it.
+  await page.evaluate(() => document.getElementById('hubGoingLive')?.close());
   await page.locator('#obsPovOff').click();
   await page.waitForFunction(() => /whole stream/.test(document.getElementById('obsPovInfo').textContent));
   await page.evaluate(() => (connected = false));

@@ -75,7 +75,7 @@ try {
     'asks where they were in the recording scene'
   );
   // Arrange before recording: added now, stay while arranging, saved and removed on Save box positions.
-  await page.evaluate(() => window.workspaceUI.openSettings('obs'));
+  await page.evaluate(() => window.workspaceUI.openSettings('obs-recscene'));
   await page.locator('#obsRecordPovArrange').click();
   await page.waitForFunction(() => calls.filter(c => c.obs === 'rec-pov-add').length === 3);
   const arranged = (await obs('rec-pov-add')).at(-1).input;
@@ -102,7 +102,7 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('uc-record-pov-places')), '{}');
   assert.equal(await page.locator('#obsRecordPovReset').isDisabled(), true);
   // Option off (Settings → OBS → Recording scene): nothing is added.
-  await page.evaluate(() => window.workspaceUI.openSettings('obs'));
+  await page.evaluate(() => window.workspaceUI.openSettings('obs-recscene'));
   await page.locator('#obsRecordPov').uncheck();
   assert.equal(await page.evaluate(() => localStorage.getItem('uc-record-pov')), 'false');
   await page.evaluate(() => (window.obsRecording = true));
