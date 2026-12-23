@@ -42,7 +42,7 @@ try {
             if (!i.token && !i.joinPassword) return { ok: false, error: 'Paste your personal token.' };
             st.account = { address: i.address, id: i.id };
             keep();
-            return ok(st.account);
+            return ok(i.joinPassword ? { ...st.account, newToken: 'J'.repeat(32) } : st.account);
           case 'sign-out':
             st.account = null;
             keep();
@@ -66,6 +66,8 @@ try {
           case 'pov-off':
             st.pov = { on: false };
             return ok({ on: false });
+          case 'personal-token':
+            return ok({ id: st.account.id, token: 't'.repeat(32) });
           case 'video-token':
             return ok({ token: 'wolf:' + 't'.repeat(32) });
           case 'rec-pov-add':
@@ -111,6 +113,27 @@ try {
     { timeout: 10000 }
   );
   assert.equal(await page.getAttribute('#povDot', 'data-state'), 'on');
+  // Watch my POV: shown once the relay receives it; plays your own feed (window slot), and stops again.
+  await page.waitForFunction(() => !document.getElementById('povWatch').hidden);
+  // The fake link cannot play; keep it open so the Stop button can be checked.
+  await page.evaluate(() => (document.getElementById('povVideo').onerror = null));
+  await page.click('#povWatch');
+  await page.waitForFunction(() => calls.some(c => c.video === 'pov-start' && c.input.slot === 'window'));
+  const mine = await page.evaluate(() => calls.find(c => c.video === 'pov-start' && c.input.slot === 'window').input);
+  assert.deepEqual([mine.user, mine.feed], ['wolf', undefined]);
+  assert.equal(await page.locator('#povWatchBox').isVisible(), true);
+  assert.match(await page.getAttribute('#povVideo', 'src'), /^http:\/\/127\.0\.0\.1:5000\//);
+  assert.equal(await page.textContent('#povWatch'), 'Stop watching');
+  await page.click('#povWatch');
+  await page.waitForFunction(() => calls.some(c => c.video === 'pov-stop' && c.input.slot === 'window'));
+  assert.equal(await page.locator('#povWatchBox').isHidden(), true);
+  // Show my personal token, with Copy; Hide clears it.
+  await page.click('#showToken');
+  await page.waitForFunction(() => !document.getElementById('tokenBox').hidden);
+  assert.equal(await page.inputValue('#tokenValue'), 't'.repeat(32));
+  assert.match(await page.textContent('#tokenBox'), /Reset login/);
+  await page.click('#tokenHide');
+  assert.equal(await page.inputValue('#tokenValue'), '');
   // A collaborator's POV into my OBS: their feed (any) through the local link, in the chosen scene.
   await page.evaluate(() => (window.fake.relay.povPreviews = ['jbug']));
   await page.waitForFunction(() => document.querySelector('#theirWho option')?.value === 'jbug', null, {
@@ -124,7 +147,7 @@ try {
   await page.waitForFunction(() =>
     /JBug's POV is in "Just chatting"/.test(document.getElementById('theirInfo').textContent)
   );
-  const start = await page.evaluate(() => calls.find(c => c.video === 'pov-start').input);
+  const start = await page.evaluate(() => calls.find(c => c.video === 'pov-start' && c.input.slot === 'rec').input);
   assert.deepEqual(
     [start.slot, start.feed, start.user, start.token],
     ['rec', 'any', 'jbug', 'wolf:' + 't'.repeat(32)]
@@ -146,9 +169,19 @@ try {
   await page.click('#povStop');
   await page.waitForFunction(() => /Not sending/.test(document.getElementById('povInfo').textContent));
   assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('uc-pov-app'))).sending, false);
+  // A new account made with the join password: its personal token is shown once to keep.
+  await page.click('#signOut');
+  await page.waitForFunction(() => !document.getElementById('signedOut').hidden);
+  await page.fill('#username', 'newbie');
+  await page.evaluate(() => (document.getElementById('joinBox').open = true));
+  await page.fill('#joinPassword', 'join-secret');
+  await page.click('#signIn');
+  await page.waitForFunction(() => !document.getElementById('tokenBox').hidden);
+  assert.equal(await page.inputValue('#tokenValue'), 'J'.repeat(32));
+  assert.match(await page.textContent('#tokenNote'), /Keep a copy/);
   assert.deepEqual(errors, []);
   console.log(
-    'PASS POV app: sign in, OBS, Automatic POV without the model, relay receiving, collaborator POV into OBS, carries on after reopening, stop.'
+    'PASS POV app: sign in, personal token shown after joining and on request, Watch my POV, OBS, Automatic POV without the model, relay receiving, collaborator POV into OBS, carries on after reopening, stop.'
   );
 } finally {
   await browser.close();

@@ -32,7 +32,10 @@
     relayState = null,
     sendingSince = 0,
     busy = false,
-    theirs = null; // { user, scene } while a collaborator's POV is in OBS
+    theirs = null, // { user, scene } while a collaborator's POV is in OBS
+    watching = 0, // Watch my POV: a ticket while it is open
+    watchProgress = 0,
+    watchTime = -1;
 
   // ---- 1. Relay ----
   function paintAccount() {
@@ -57,11 +60,38 @@
       save();
       $('token').value = $('joinPassword').value = '';
       paintAccount();
+      if (account.newToken) showToken(account.id, account.newToken, true);
+      delete account.newToken;
       say('relayInfo', join ? 'Account made and signed in.' : 'Signed in.');
       await tick();
     });
+  function showToken(id, token, isNew) {
+    $('tokenNote').textContent = isNew
+      ? `Your personal token for ${id}. Keep a copy somewhere safe: with your username it signs you in on another PC or in UniversalCollab.`
+      : `Personal token for ${id}. Anyone with it can sign in as you; don't share it.`;
+    $('tokenValue').value = token;
+    $('tokenBox').hidden = false;
+  }
+  $('showToken').onclick = () =>
+    act('relayInfo', async () => {
+      const r = await call('personal-token');
+      showToken(r.id, r.token, false);
+    });
+  $('tokenCopy').onclick = () => {
+    $('tokenValue').select();
+    navigator.clipboard?.writeText($('tokenValue').value).then(
+      () => say('relayInfo', 'Personal token copied.'),
+      () => document.execCommand('copy')
+    );
+  };
+  $('tokenHide').onclick = () => {
+    $('tokenBox').hidden = true;
+    $('tokenValue').value = '';
+  };
   $('signOut').onclick = () =>
     act('relayInfo', async () => {
+      $('tokenHide').onclick();
+      stopWatching('');
       await stopSending();
       await call('sign-out');
       account = null;
@@ -118,6 +148,7 @@
 
   // ---- 3. Your POV: sent whenever OBS runs while this app is open ----
   function paintPov() {
+    paintWatch();
     const on = !!(obsOn && status?.on);
     $('povStart').textContent = on ? 'Apply changes' : 'Start sending my POV';
     $('povStop').disabled = !on || busy;
@@ -145,6 +176,62 @@
       true
     );
   }
+  // Watch my POV: your POV as the relay receives it (relay 1.2.0-preview.7), to check it works.
+  function paintWatch() {
+    $('povWatch').hidden = !(account && relayState?.povFeed) && !watching;
+    $('povWatch').textContent = watching ? 'Stop watching' : 'Watch my POV';
+  }
+  function stopWatching(text) {
+    if (!watching) return;
+    watching = 0;
+    const v = $('povVideo');
+    v.pause();
+    v.removeAttribute('src');
+    v.load();
+    void bridge.relayVideo({ op: 'pov-stop', slot: 'window' });
+    if (text) say('povWatchInfo', text);
+    else $('povWatchBox').hidden = true;
+    paintWatch();
+  }
+  $('povWatch').onclick = () => {
+    if (watching) return stopWatching('');
+    act('povInfo', async () => {
+      const ticket = ++watching;
+      $('povWatchBox').hidden = false;
+      say('povWatchInfo', 'Connecting to your POV on the relay…');
+      paintWatch();
+      const link = await bridge.relayVideo({
+        op: 'pov-start',
+        slot: 'window',
+        address: account.address,
+        token: await tokenFor(),
+        user: account.id
+      });
+      if (ticket !== watching) return;
+      if (!link?.ok) {
+        stopWatching('Your POV could not be shown. The relay may need the 1.2.0-preview.7 update for this.');
+        return;
+      }
+      watchProgress = Date.now();
+      $('povVideo').src = link.url;
+      $('povVideo').play().catch(() => {});
+    });
+  };
+  $('povVideo').onplaying = () => {
+    if (watching) say('povWatchInfo', 'Your POV as the relay receives it · muted · a moment behind.');
+  };
+  $('povVideo').onerror = () => {
+    if (watching) stopWatching('Your POV stopped reaching the relay.');
+  };
+  setInterval(() => {
+    if (!watching) return;
+    const v = $('povVideo');
+    if (v.currentTime !== watchTime) {
+      watchTime = v.currentTime;
+      watchProgress = Date.now();
+    } else if (Date.now() - watchProgress > 15000) stopWatching('Your POV stalled. Click Watch my POV to try again.');
+  }, 1000);
+
   for (const [id, k] of [
     ['povSize', 'height'],
     ['povFps', 'fps']

@@ -32,7 +32,21 @@
       </div>
       <div hidden id="signedIn">
         <p id="who"></p>
-        <button id="signOut" type="button">Sign out</button>
+        <div class="buttons">
+          <button id="showToken" type="button">Show my personal token</button>
+          <button id="signOut" type="button">Sign out</button>
+        </div>
+      </div>
+      <div hidden class="token-box" id="tokenBox">
+        <p id="tokenNote"></p>
+        <input id="tokenValue" readonly aria-label="Personal token" />
+        <div class="buttons">
+          <button id="tokenCopy" type="button">Copy</button>
+          <button id="tokenHide" type="button">Hide</button>
+        </div>
+        <p class="hint">
+          Lost it? The relay owner can give you a new one: UniversalCollab → Relay Admin → your name → Reset login.
+        </p>
       </div>
       <p class="hint" id="relayInfo" role="status"></p>
     </section>
@@ -74,8 +88,13 @@
       <div class="buttons">
         <button id="povStart" type="button">Start sending my POV</button>
         <button id="povStop" type="button">Stop</button>
+        <button hidden id="povWatch" type="button">Watch my POV</button>
       </div>
       <p class="hint" id="povInfo" role="status"></p>
+      <div hidden class="pov-watch" id="povWatchBox">
+        <video id="povVideo" muted autoplay playsinline aria-label="Your POV as the relay receives it"></video>
+        <p class="hint" id="povWatchInfo" role="status"></p>
+      </div>
     </section>
 
     <section class="card" id="theirCard">

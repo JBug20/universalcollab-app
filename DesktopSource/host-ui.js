@@ -114,6 +114,26 @@
     form.append(l);
     return i;
   }
+  function showToken(row, id, token) {
+    row.querySelector('.reset-token')?.remove();
+    const box = make('div');
+    box.className = 'reset-token';
+    const out = make('input');
+    out.readOnly = true;
+    out.value = token;
+    out.setAttribute('aria-label', 'New personal token for ' + id);
+    box.append(
+      make('p', 'New personal token for ' + id + ' (shown once; their username stays ' + id + '):'),
+      out,
+      button('Copy', () => {
+        out.select();
+        navigator.clipboard?.writeText(token).catch(() => document.execCommand('copy'));
+        tell('Copied.');
+      }),
+      button('Hide', () => box.remove())
+    );
+    row.append(box);
+  }
   function paint(v) {
     content.replaceChildren();
     claim.hidden = true;
@@ -277,6 +297,25 @@
           })
         );
       }
+      if (u.role === 'member')
+        row.append(
+          button('Reset login', () => {
+            if (
+              confirm(
+                'Give ' +
+                  u.id +
+                  ' a new personal token? Their old one stops working everywhere it is signed in (UniversalCollab and the POV app). OBS keys stay unchanged.'
+              )
+            )
+              run(async () => {
+                const expected = currentIdentity();
+                const result = await api('/api/v3/host-reset-login', { id: u.id });
+                if (expected !== currentIdentity()) throw Error('Server selection changed.');
+                showToken(row, u.id, result.token);
+                tell('New personal token for ' + u.id + '. Send it to them privately; it is shown only once.');
+              });
+          })
+        );
       row.append(
         button('End broadcast', () => {
           if (confirm('End ' + u.id + '’s broadcast now?'))

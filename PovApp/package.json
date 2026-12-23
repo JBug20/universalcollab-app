@@ -1,7 +1,7 @@
 {
   "name": "universalcollab-pov",
   "productName": "UniversalCollab POV",
-  "version": "1.0.0-preview.1",
+  "version": "1.0.0-preview.2",
   "description": "Sends your POV to a UniversalCollab relay, and nothing else",
   "main": "main.cjs",
   "license": "MIT"

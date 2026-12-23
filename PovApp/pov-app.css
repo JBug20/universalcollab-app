@@ -130,3 +130,19 @@ summary {
 .dot[data-state='bad'] {
   background: var(--bad);
 }
+
+.token-box {
+  margin-top: 0.6rem;
+}
+.token-box input {
+  width: 100%;
+  font-family: ui-monospace, Consolas, monospace;
+}
+.pov-watch video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-top: 0.6rem;
+  background: #000;
+  border-radius: 6px;
+}

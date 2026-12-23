@@ -105,6 +105,8 @@
       $('obsPovInfo').textContent = problem || d.text;
       $('obsPovInfo').classList.toggle('bad', !!problem || d.bad);
       $('obsPovOff').disabled = !st?.on || busy;
+      // Watch your own POV as the relay receives it (Collaborators' POV window), to check it works.
+      $('obsPovWatch').hidden = !(connected && s?.povFeed && window.openPovPreview);
       $('obsPovOn').disabled = busy || !window.obsConnected;
       $('obsPovOn').textContent = st?.on ? 'Apply changes' : 'Set up POV feed';
     }
@@ -250,6 +252,7 @@
         previewSent = '';
         note(`POV feed set up: "${r.scene}" at ${r.width}×${r.height}, ${r.fps} fps, while you stream.`);
       });
+    $('obsPovWatch').onclick = () => window.openPovPreview?.(profile?.id);
     $('obsPovOff').onclick = () =>
       act(async () => {
         await call('pov-off');

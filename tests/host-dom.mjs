@@ -94,6 +94,22 @@ try {
   [...$('hostContent').querySelectorAll('button')].find(b => b.textContent === 'Remove access').click();
   await until(() => store.get('member').disabled);
   await until(() => $('hostContent').textContent.includes('access removed'));
+  // Reset login: members only; the relay refuses it unsigned (the desktop app signs it), so a signed reply is faked here.
+  const resetFor = id =>
+    [...$('hostContent').querySelectorAll('section.card')]
+      .find(c => c.querySelector('h4').textContent.startsWith(id + ' '))
+      ?.querySelectorAll('button');
+  assert(![...resetFor('owner')].some(b => b.textContent === 'Reset login'), 'no reset for the owner');
+  const realFetch = w.fetch;
+  w.fetch = (route, options) =>
+    String(route).includes('host-reset-login')
+      ? Promise.resolve(new Response(JSON.stringify({ id: 'member', token: 'N'.repeat(32) }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      : realFetch(route, options);
+  [...resetFor('member')].find(b => b.textContent === 'Reset login').click();
+  await until(() => $('hostContent').querySelector('.reset-token input'));
+  assert.equal($('hostContent').querySelector('.reset-token input').value, 'N'.repeat(32));
+  assert.match($('hostFeedback').textContent, /shown only once/);
+  w.fetch = realFetch;
   assert.deepEqual(errors, []);
   // Capture rendered markup for independent inspection without pretending this is visual QA.
   console.log(

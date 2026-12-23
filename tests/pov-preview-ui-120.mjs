@@ -117,6 +117,32 @@ try {
     timeout: 15000
   });
   assert(await page.evaluate(() => calls.some(c => c.relayVideo === 'pov-stop' && c.input.slot === 'box')));
+  // Your own POV, received by the relay (status.povFeed): Watch my POV in the window, and from Settings → OBS → POV feed.
+  await page.evaluate(() => (window.statusExtra = { povPreviews: [], povFeed: true }));
+  await page.evaluate(() => window.openPovPreview());
+  await page.waitForFunction(() => document.getElementById('povPreviewSelf'), null, { timeout: 15000 });
+  assert.match(await page.locator('#povPreviewList').textContent(), /Your POV/);
+  assert.doesNotMatch(await page.locator('#povPreviewList').textContent(), /No collaborator/);
+  const before = await page.evaluate(() => calls.filter(c => c.relayVideo === 'pov-start' && !c.input.slot).length);
+  await page.evaluate(() => (document.getElementById('povPreviewVideo').onerror = null));
+  await page.locator('#povPreviewSelf').click();
+  await page.waitForFunction(
+    n => calls.filter(c => c.relayVideo === 'pov-start' && !c.input.slot).length > n,
+    before
+  );
+  assert.equal(
+    await page.evaluate(() => calls.filter(c => c.relayVideo === 'pov-start' && !c.input.slot).at(-1).input.user),
+    'alice'
+  );
+  assert.match(await page.locator('#povPreviewStatus').textContent(), /your POV|Your POV/);
+  // The relay stops receiving it: the preview stops and says so.
+  await page.evaluate(() => (window.statusExtra = { povPreviews: [], povFeed: false }));
+  await page.waitForFunction(
+    () => /no longer receiving your POV/.test(document.getElementById('povPreviewStatus').textContent),
+    null,
+    { timeout: 15000 }
+  );
+  await page.evaluate(() => document.getElementById('povPreviewWindow').close());
   assert.deepEqual(errors, []);
   console.log(
     "PASS Collaborators' POV: listed, Preview POV through the relay, stops when sharing ends or the window closes."

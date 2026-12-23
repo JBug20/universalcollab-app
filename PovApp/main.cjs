@@ -133,7 +133,8 @@ async function handle(op, i) {
       const account = { address, id, token };
       await relay(account, '/api/v3/view');
       saveAccount(account);
-      return { address, id };
+      // A new account's personal token is shown once so it can be kept (it is the only way to sign in elsewhere).
+      return { address, id, ...(i.joinPassword ? { newToken: token } : {}) };
     }
     case 'sign-out':
       fs.rmSync(settingsFile(), { force: true });
@@ -161,6 +162,12 @@ async function handle(op, i) {
         saveSecret(obsFile(), { port, password });
         return { connected: true };
       });
+    case 'personal-token': {
+      // "Show my personal token": to keep a copy, or to sign in on another PC or in UniversalCollab.
+      const a = loadAccount();
+      if (!a) throw Error('Sign in to your relay first.');
+      return { id: a.id, token: a.token };
+    }
     case 'video-token': {
       const a = loadAccount();
       if (!a) throw Error('Sign in to your relay first.');

@@ -55,7 +55,12 @@
     const ids = connected && Array.isArray(view?.status?.povPreviews) ? view.status.povPreviews : [];
     return ids.filter(id => typeof id === 'string');
   };
-  const nameOf = id => view?.peers?.find(p => p.id === id)?.displayName || id;
+  const nameOf = id =>
+    id === profile?.id ? 'You' : view?.peers?.find(p => p.id === id)?.displayName || id;
+  // "Your POV" / "Jbug's POV": your own POV can be watched too (relay 1.2.0-preview.7), to check it works.
+  const whose = id => (id === profile?.id ? 'Your' : nameOf(id) + "'s");
+  const self = () => !!(connected && profile?.id && view?.status?.povFeed);
+  const watchable = () => (self() ? [profile.id] : []).concat(available());
   let watching = '',
     generation = 0,
     lastProgress = 0,
@@ -78,7 +83,7 @@
     stop();
     const ticket = generation;
     watching = id;
-    status.textContent = `Connecting to ${nameOf(id)}'s POV…`;
+    status.textContent = `Connecting to ${whose(id).replace(/^Your/, 'your')} POV…`;
     stopButton.hidden = false;
     paintList();
     const r = await api({
@@ -88,23 +93,24 @@
       user: id
     }).catch(() => null);
     if (ticket !== generation) return;
-    if (!r?.ok) return stop(`${nameOf(id)}'s POV could not be shown.`);
+    if (!r?.ok) return stop(`${whose(id)} POV could not be shown.` + (id === profile?.id ? ' Your relay may need the 1.2.0-preview.7 update to show your own POV.' : ''));
     video.hidden = false;
     video.src = r.url;
     lastProgress = Date.now();
     video.play().catch(() => {});
   }
   video.onplaying = () => {
-    if (watching) status.textContent = `${nameOf(watching)}'s POV · muted · a few seconds behind.`;
+    if (watching) status.textContent = `${whose(watching)} POV · muted · a few seconds behind.`;
   };
   video.onerror = () => {
-    if (watching) stop(`${nameOf(watching)}'s POV stopped. They may have turned preview off.`);
+    if (watching) stop(`${whose(watching)} POV stopped.` + (watching === profile?.id ? '' : ' They may have turned preview off.'));
   };
   video.onended = video.onerror;
 
   let signature = '';
   function paintList(force) {
     const ids = available();
+    const mine = self();
     const supported = 'povPreviews' in (view?.status || {});
     // Sending a POV, but you may not show their video: Collab is not active between you (relay 1.2.0-preview.6).
     const needsCollab = (
@@ -116,6 +122,7 @@
       ids,
       needsCollab,
       watching,
+      mine,
       !!profile?.token,
       ids.map(nameOf)
     ]);
@@ -126,6 +133,14 @@
       list.append(el('p', 'Connect to a relay to see collaborators’ POV.', 'hint'));
       return;
     }
+    if (mine) {
+      const row = el('div', null, 'pov-preview-row');
+      const b = btn(watching === profile.id ? 'Showing' : 'Watch my POV', () => void watch(profile.id));
+      b.disabled = watching === profile.id;
+      b.id = 'povPreviewSelf';
+      row.append(el('strong', 'Your POV (the relay is receiving it)'), b);
+      list.append(row);
+    }
     for (const id of needsCollab)
       list.append(
         el(
@@ -135,7 +150,7 @@
         )
       );
     if (!ids.length) {
-      if (needsCollab.length) return;
+      if (needsCollab.length || mine) return;
       list.append(
         el(
           'p',
@@ -164,8 +179,12 @@
       return;
     }
     paintList();
-    if (watching && !available().includes(watching))
-      return stop(`${nameOf(watching)} is no longer sharing a POV preview.`);
+    if (watching && !watchable().includes(watching))
+      return stop(
+        watching === profile?.id
+          ? 'The relay is no longer receiving your POV.'
+          : `${nameOf(watching)} is no longer sharing a POV preview.`
+      );
     if (watching && !video.hidden) {
       if (video.currentTime !== lastTime) {
         lastTime = video.currentTime;
@@ -188,7 +207,7 @@
   window.openPovPreview = id => {
     if (!dialog.open) dialog.show();
     paintList(true);
-    if (typeof id === 'string' && available().includes(id)) void watch(id);
+    if (typeof id === 'string' && watchable().includes(id)) void watch(id);
   };
 
   // POV boxes in the relay layout: while nobody is live, a collaborator sharing a POV preview is shown live in their
