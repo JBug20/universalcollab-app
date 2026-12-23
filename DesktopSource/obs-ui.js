@@ -75,8 +75,49 @@
     recordScene: recScene.scene,
     recordWhat: recScene.what,
     recordAudio: recScene.audio,
-    recordVertical: recScene.vertical === true
+    recordVertical: recScene.vertical === true,
+    recordGame: recordingGame()
   });
+  // The game for recording file names (Settings → OBS → "Add the game to recording file names", on by default): the
+  // New stream game, else the Twitch category, else the Kick category; nothing when none is set.
+  const GAME_KEY = 'uc-record-game';
+  function recordingGame() {
+    try {
+      if (localStorage.getItem(GAME_KEY) === 'false') return '';
+    } catch {}
+    for (const id of ['productionGame', 'twitchCategory', 'kickCategory']) {
+      const o = $(id)?.selectedOptions?.[0];
+      if (o && o.value) return o.textContent.trim();
+    }
+    return '';
+  }
+  window.recordingGame = recordingGame;
+  // The setting, and an example of the next file name.
+  if ($('obsRecordGame')) {
+    try {
+      $('obsRecordGame').checked = localStorage.getItem(GAME_KEY) !== 'false';
+    } catch {}
+    const pad = n => String(n).padStart(2, '0');
+    const stamp = (d = new Date()) =>
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
+    const example = () => {
+      const on = $('obsRecordGame').checked,
+        game = recordingGame();
+      $('obsRecordGameInfo').textContent = !on
+        ? 'Recordings are named by date only.'
+        : game
+          ? `Next recording: "${stamp()} ${game}" (the game from New stream, or your Twitch or Kick category).`
+          : 'No game set yet: recordings are named by date until you choose a game in New stream or a Twitch or Kick category.';
+    };
+    $('obsRecordGame').onchange = () => {
+      try {
+        localStorage.setItem(GAME_KEY, String($('obsRecordGame').checked));
+      } catch {}
+      example();
+    };
+    setInterval(() => $('obsRecordGame').offsetParent && example(), 2000);
+    example();
+  }
   const call = (op, input = {}) => {
     if (!bridge?.obs) throw Error('OBS controls require the desktop app.');
     const rec = REC_OPS.includes(op) ? recInput() : {};

@@ -23,7 +23,7 @@ function baseName(at) {
 }
 // The recording-scene video in `dir` that started closest to `since` (within 15 s): its name without extension.
 const VIDEO =
-  /^(\d{4})-(\d\d)-(\d\d) (\d\d)-(\d\d)-(\d\d) Recording scene\.(mkv|mp4|mov|flv|ts|m4v|webm|hybrid_mp4|hybrid_mov)$/i;
+  /^(\d{4})-(\d\d)-(\d\d) (\d\d)-(\d\d)-(\d\d) (?:.+ )?Recording scene\.(mkv|mp4|mov|flv|ts|m4v|webm|hybrid_mp4|hybrid_mov)$/i;
 function matchRecording(dir, since) {
   let best = null;
   let names = [];

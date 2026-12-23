@@ -7,6 +7,16 @@ const assert = require('node:assert/strict'),
   os = require('node:os'),
   path = require('node:path');
 const T = require('../DesktopSource/caption-transcript.cjs');
+// A recording named with the game (Settings → OBS → "Add the game to recording file names") is found too.
+{
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'uc-game-'));
+  fs.writeFileSync(path.join(d, '2026-12-19 20-15-04 Monster Hunter Wilds Recording scene.mkv'), '');
+  assert.equal(
+    T.matchRecording(d, new Date(2026, 11, 19, 20, 15, 3).getTime()),
+    '2026-12-19 20-15-04 Monster Hunter Wilds Recording scene'
+  );
+  fs.rmSync(d, { recursive: true, force: true });
+}
 const C = require('../DesktopSource/captions.cjs');
 const { OBSControls } = require('../DesktopSource/obs-controls.cjs');
 const nl = s => s.replace(/\r\n/g, '\n');

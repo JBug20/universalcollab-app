@@ -67,6 +67,30 @@ try {
   assert.equal(await sc('record'), 'Recording stopped.');
   await page.waitForFunction(() => !document.getElementById('obsRecordSceneName').disabled);
 
+  // The game in file names: the New stream game, else the Twitch category; nothing with the option off.
+  assert.equal(start.input.recordGame, '', 'no game set');
+  await page.evaluate(() => {
+    document.getElementById('twitchCategory').replaceChildren(new Option('Elden Ring', '1'));
+    document.getElementById('productionGame').replaceChildren(new Option('Monster Hunter Wilds', '2'));
+  });
+  assert.equal(await sc('record'), 'Recording "Recording" started.');
+  assert.equal((await obsCalls('record-start')).at(-1).input.recordGame, 'Monster Hunter Wilds');
+  await sc('record');
+  await page.evaluate(() => document.getElementById('productionGame').replaceChildren());
+  await sc('record');
+  assert.equal((await obsCalls('record-start')).at(-1).input.recordGame, 'Elden Ring', 'the Twitch category');
+  await sc('record');
+  await page.evaluate(() => window.workspaceUI.openSettings('obs'));
+  await page.waitForFunction(() =>
+    /Next recording: ".+ Elden Ring"/.test(document.getElementById('obsRecordGameInfo').textContent)
+  );
+  await page.locator('#obsRecordGame').uncheck();
+  await sc('record');
+  assert.equal((await obsCalls('record-start')).at(-1).input.recordGame, '', 'option off');
+  await sc('record');
+  await page.locator('#obsRecordGame').check();
+  await page.evaluate(() => window.workspaceUI.openSettings('obs-recscene'));
+
   // Both.
   await page.locator('#obsRecordWhat').selectOption('both');
   await page.waitForFunction(() =>

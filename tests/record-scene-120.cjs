@@ -151,6 +151,70 @@ function fakeOBS({ kinds = ['source_record_filter'], kindList = true } = {}) {
     assert.equal(f.filterSettings.record_mode, 1);
   }
 
+  // The game in file names: the recording scene's Source Record name, and OBS's own name format with the game after
+  // the user's own format (kept as the base, put back when there is no game). Characters a file name cannot take go.
+  {
+    const o = fakeOBS();
+    let format = '%CCYY-%MM-%DD %hh-%mm-%ss stream';
+    const sets = [];
+    const orig = o.link.request;
+    o.link.request = async (t, d = {}) => {
+      if (t === 'GetVersion') {
+        const v = await orig(t, d);
+        return {
+          ...v,
+          availableRequests: [...v.availableRequests, 'GetProfileParameter', 'SetProfileParameter']
+        };
+      }
+      if (t === 'GetProfileParameter')
+        return { parameterValue: d.parameterName === 'FilenameFormatting' ? format : null };
+      if (t === 'SetProfileParameter') {
+        sets.push(d.parameterValue);
+        format = d.parameterValue;
+        return {};
+      }
+      return orig(t, d);
+    };
+    const c = new OBSControls(o.link);
+    const both = { recordScene: 'Recording', recordWhat: 'both', recordGame: 'Half-Life 2: Episode Two' };
+    await c.handle('record-start', both);
+    assert.equal(
+      o.filters.get('Recording').filterSettings.filename_formatting,
+      '%CCYY-%MM-%DD %hh-%mm-%ss Half-Life 2 Episode Two Recording scene'
+    );
+    assert.equal(format, '%CCYY-%MM-%DD %hh-%mm-%ss stream Half-Life 2 Episode Two', 'the user format kept');
+    await c.handle('record-stop', both);
+    // Another game: replaces the game, not added twice.
+    await c.handle('record-start', { ...both, recordGame: 'Monster Hunter Wilds' });
+    assert.equal(format, '%CCYY-%MM-%DD %hh-%mm-%ss stream Monster Hunter Wilds');
+    await c.handle('record-stop', both);
+    // No game (or the option off): back to the user's own format; the scene named by date.
+    await c.handle('record-start', { ...both, recordGame: '' });
+    assert.equal(format, '%CCYY-%MM-%DD %hh-%mm-%ss stream');
+    assert.equal(
+      o.filters.get('Recording').filterSettings.filename_formatting,
+      '%CCYY-%MM-%DD %hh-%mm-%ss Recording scene'
+    );
+    await c.handle('record-stop', both);
+    // The user changed the format in OBS meanwhile: that becomes the base.
+    format = '%CCYY-%MM-%DD Wolf';
+    await c.handle('record-start', { ...both, recordGame: 'Doom' });
+    assert.equal(format, '%CCYY-%MM-%DD Wolf Doom');
+    await c.handle('record-stop', both);
+    // Recording scene only: OBS's own format is not touched.
+    const n = sets.length;
+    await c.handle('record-start', { recordScene: 'Recording', recordWhat: 'scene', recordGame: 'Doom' });
+    assert.equal(sets.length, n);
+    await c.handle('record-stop', { recordScene: 'Recording', recordWhat: 'scene' });
+    // A name OBS will not take never stops the recording.
+    o.link.request = async (t, d = {}) =>
+      t === 'SetProfileParameter' ? Promise.reject(Error('no')) : orig(t, d);
+    const c2 = new OBSControls(o.link);
+    await c2.handle('record-start', { recordGame: 'Doom' });
+    assert.equal(o.isRecording(), true);
+    await c2.handle('record-stop', {});
+  }
+
   // Both: two files, one stop ends both.
   {
     const o = fakeOBS();

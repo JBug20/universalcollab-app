@@ -504,6 +504,23 @@ app.whenReady().then(() => {
               } catch {}
             }
           };
+          // The user's own OBS recording name format, and the game added after it (obs-controls.cjs nameRecordings).
+          const namesFile = path.join(app.getPath('userData'), 'recording-names.json');
+          obsControls.names = {
+            get: () => {
+              try {
+                const v = JSON.parse(fs.readFileSync(namesFile, 'utf8'));
+                return typeof v?.base === 'string' && typeof v.suffix === 'string' ? v : null;
+              } catch {
+                return null;
+              }
+            },
+            set: v => {
+              try {
+                fs.writeFileSync(namesFile, JSON.stringify({ base: v.base, suffix: v.suffix }));
+              } catch {}
+            }
+          };
         }
         if (JSON.stringify(input).length > 16384) throw Error('OBS request is too large.');
         const file = path.join(app.getPath('userData'), 'obs-link.bin');

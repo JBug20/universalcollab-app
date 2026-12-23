@@ -78,6 +78,12 @@ You need:
 - [ ] Untick the option: the next recording has no boxes.
 - [ ] Close UniversalCollab while recording, open it again: the leftover source is removed once OBS connects and nothing is recording.
 
+## 2d4. Game in recording file names (1.2.0-preview.66)
+
+- [ ] Settings → OBS: "Add the game to recording file names" is ticked; with a game in New stream (or a Twitch / Kick category) the line under it shows the next file name with the game.
+- [ ] Start Recording: OBS's recording is named like "2026-12-23 20-15-03 Monster Hunter Wilds.mkv"; the recording scene's like "2026-12-23 20-15-03 Monster Hunter Wilds Recording scene.mkv"; the caption transcript (.srt) still gets the same name.
+- [ ] Change the game and record again: only the new game is in the name. Untick the option: back to your own OBS name format.
+
 ## 2e. Relay moved to a new address
 
 - [ ] Settings → Relay: the Relay server list shows each saved relay's full name.

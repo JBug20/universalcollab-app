@@ -80,6 +80,17 @@ function itemTransform(t) {
   if (!Object.keys(out).length) throw Error('Nothing to change.');
   return out;
 }
+// A game name as it goes into a file name: no characters Windows or OBS's name format (%) cannot take, at most 60.
+function recordingGame(v) {
+  if (typeof v !== 'string') return '';
+  return v
+    .replace(/[\\/:*?"<>|%\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/, '')
+    .slice(0, 60)
+    .trim();
+}
 // What Record records: the normal OBS recording (what's on stream), the recording scene, or both. `audio` is the
 // recording scene's sound: an OBS audio track (1–6; Track 1 is what is streamed by default), or 0 for only the sound
 // of the sources inside the scene. Source Record's own default is the latter, which leaves out OBS's global
@@ -347,7 +358,7 @@ class OBSControls {
     if (active && this.sceneRec?.scene !== scene) this.sceneRec = { scene, since: Date.now() };
     return { scene, active, since: active ? this.sceneRec.since : 0 };
   }
-  async sceneStart(scene, audio = 1) {
+  async sceneStart(scene, audio = 1, game = '') {
     const { scenes } = await this.call('GetSceneList');
     if (!scenes.some(s => s.sceneName === scene))
       throw Error(
@@ -359,7 +370,7 @@ class OBSControls {
       : '';
     const filterSettings = {
       record_mode: 1,
-      filename_formatting: '%CCYY-%MM-%DD %hh-%mm-%ss Recording scene',
+      filename_formatting: '%CCYY-%MM-%DD %hh-%mm-%ss' + (game ? ' ' + game : '') + ' Recording scene',
       ...(audio
         ? { different_audio: true, audio_track: audio, audio_source: '' }
         : { different_audio: false }),
@@ -823,9 +834,37 @@ class OBSControls {
     }
     return out;
   }
+  // The game in recording file names (Settings → OBS: "Add the game to recording file names"): OBS's own file name
+  // format gets " <game>" after it, the user's own format kept as the base (this.names remembers what was added);
+  // without a game it goes back to that base. Never stops a recording from starting.
+  async nameRecordings(rec, game) {
+    if (!rec.program) return;
+    const read = async () =>
+      (
+        await this.call('GetProfileParameter', {
+          parameterCategory: 'Output',
+          parameterName: 'FilenameFormatting'
+        })
+      ).parameterValue || '%CCYY-%MM-%DD %hh-%mm-%ss';
+    const current = await read();
+    const saved = this.names?.get?.() || this.namesMemory || {};
+    const base = saved.suffix && current === saved.base + saved.suffix ? saved.base : current;
+    const suffix = game ? ' ' + game : '';
+    if (base + suffix !== current)
+      await this.call('SetProfileParameter', {
+        parameterCategory: 'Output',
+        parameterName: 'FilenameFormatting',
+        parameterValue: base + suffix
+      });
+    const next = { base, suffix };
+    if (this.names?.set) this.names.set(next);
+    else this.namesMemory = next;
+  }
   async recordStart(i) {
     const rec = recording(i);
-    if (rec.scene) await this.sceneStart(rec.scene, rec.audio);
+    const game = recordingGame(i?.recordGame);
+    await this.nameRecordings(rec, game).catch(() => {});
+    if (rec.scene) await this.sceneStart(rec.scene, rec.audio, game);
     if (rec.program)
       try {
         if (!(await this.call('GetRecordStatus')).outputActive) await this.call('StartRecord');
@@ -1366,6 +1405,7 @@ class OBSControls {
   }
 }
 module.exports = {
+  recordingGame,
   POV_FILTER,
   POV_SIZES,
   rebuildFilter,
